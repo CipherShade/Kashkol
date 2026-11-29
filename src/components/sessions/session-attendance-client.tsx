@@ -137,11 +137,21 @@ export function SessionAttendanceClient({
   // Group-less sessions (independent and grade-linked) keep a session-scoped
   // roster that the teacher edits by hand; group sessions stay fixed to the
   // group's enrollments.
+  // Group-less sessions: search to add to roster; group sessions: search to
+  // mark a cross-season guest present.
   const [studentQuery, setStudentQuery] = useState("");
   const [studentResults, setStudentResults] = useState<SearchStudent[]>([]);
   const [studentSearchStatus, setStudentSearchStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [addingStudentId, setAddingStudentId] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<AttendanceRosterStudent | null>(null);
+  // Create-student quick dialog
+  const [showCreateStudent, setShowCreateStudent] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createFirstName, setCreateFirstName] = useState("");
+  const [createLastName, setCreateLastName] = useState("");
+  const [createGrade, setCreateGrade] = useState(session.gradeLabel ?? "");
+  const [createParentPhone, setCreateParentPhone] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const isOpen = session.status === "scheduled" || session.status === "started";
   // Attendance can be recorded or corrected at any time; only a cancelled
@@ -154,7 +164,8 @@ export function SessionAttendanceClient({
     () => studentResults.filter((s) => !rosterIds.has(s.id)),
     [studentResults, rosterIds],
   );
-
+  // Grade hint for the create-student quick-dialog, pre-filled from the session.
+  const sessionGradeHint = session.gradeLabel ?? "";
   const fetchRevenue = useCallback(async () => {
     if (!canSeeFinancials) {
       setRevenue(null);
@@ -196,8 +207,10 @@ export function SessionAttendanceClient({
   }, [session.id, push, tRoot, fetchRevenue]);
 
   useEffect(() => {
-    // Debounced workspace search for students to add to a group-less roster.
-    if (isGroupSession || !trimmedStudentQuery) return;
+    // Debounced workspace search for students. For group-less sessions this
+    // adds to the session roster; for group sessions it marks a cross-season
+    // guest present.
+    if (!trimmedStudentQuery) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -222,32 +235,7 @@ export function SessionAttendanceClient({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [isGroupSession, trimmedStudentQuery]);
-
-  const addStudentToRoster = useCallback(
-    async (student: SearchStudent) => {
-      setAddingStudentId(student.id);
-      try {
-        const res = await fetch(`/api/sessions/${session.id}/attendees`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "add_session_attendee", studentId: student.id }),
-        });
-        if (!res.ok) {
-          push({ title: tRoot(await errorMessageKey(res, "errors.unknown")), tone: "danger" });
-          return;
-        }
-        setStudentQuery("");
-        setStudentResults([]);
-        setStudentSearchStatus("idle");
-        push({ title: t("addStudentSuccess"), tone: "success" });
-        await refresh();
-      } finally {
-        setAddingStudentId(null);
-      }
-    },
-    [session.id, push, tRoot, t, refresh],
-  );
+  }, [trimmedStudentQuery]);
 
   const confirmRemoveStudent = useCallback(async () => {
     if (!removeTarget) return;
@@ -396,6 +384,105 @@ export function SessionAttendanceClient({
       void fetchRevenue();
     },
     [post, fetchRevenue],
+  );
+
+  /**
+   * For group-less sessions: add the student to the session's roster via
+   * the attendees endpoint, then refresh.
+   * For group sessions: immediately mark the student present as a cross-season
+   * guest using the existing attendance mark endpoint (the backend handles the
+   * cross-season flag automatically).
+   */
+  const addStudentToRoster = useCallback(
+    async (student: SearchStudent) => {
+      setAddingStudentId(student.id);
+      try {
+        if (isGroupSession) {
+          // Cross-season guest mark — backend accepts any active workspace student.
+          const { ok } = await post({ action: "mark", studentId: student.id, mark: "present" });
+          if (!ok) return;
+          setStudentQuery("");
+          setStudentResults([]);
+          setStudentSearchStatus("idle");
+          push({ title: t("addGuestSuccess"), tone: "success" });
+          await refresh();
+          return;
+        }
+        const res = await fetch(`/api/sessions/${session.id}/attendees`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "add_session_attendee", studentId: student.id }),
+        });
+        if (!res.ok) {
+          push({ title: tRoot(await errorMessageKey(res, "errors.unknown")), tone: "danger" });
+          return;
+        }
+        setStudentQuery("");
+        setStudentResults([]);
+        setStudentSearchStatus("idle");
+        push({ title: t("addStudentSuccess"), tone: "success" });
+        await refresh();
+      } finally {
+        setAddingStudentId(null);
+      }
+    },
+    [session.id, push, tRoot, t, refresh, isGroupSession, post],
+  );
+
+  /**
+   * Create a new student and immediately add them to this session's roster.
+   * For group-less sessions the student is added via the attendees endpoint.
+   * For group sessions they are marked present as a cross-season guest.
+   */
+  const createStudentAndAdd = useCallback(
+    async (firstName: string, lastName: string, grade: string, parentPhone: string) => {
+      setCreateBusy(true);
+      setCreateError(null);
+      try {
+        const createRes = await fetch("/api/students", {
+          method: "POST",
+          body: JSON.stringify({
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            grade: grade.trim() || null,
+            parentPhone: parentPhone.trim() || null,
+            groupIds: [],
+          }),
+          headers: { "content-type": "application/json" },
+        });
+        if (!createRes.ok) {
+          const key = await errorMessageKey(createRes, "errors.unknown");
+          setCreateError(key);
+          return;
+        }
+        const payload = (await createRes.json()) as
+          | { duplicateWarning: true }
+          | {
+              duplicateWarning: false;
+              student: { id: string; firstName: string; lastName: string };
+            };
+        if ("duplicateWarning" in payload && payload.duplicateWarning) {
+          setCreateError("Sessions.attendance.createStudentDuplicate");
+          return;
+        }
+        const newStudent = payload.student;
+        const fakeSearchStudent: SearchStudent = {
+          id: newStudent.id,
+          firstName: newStudent.firstName,
+          lastName: newStudent.lastName,
+          grade: grade.trim() || null,
+        };
+        await addStudentToRoster(fakeSearchStudent);
+        setShowCreateStudent(false);
+        setCreateFirstName("");
+        setCreateLastName("");
+        setCreateGrade(sessionGradeHint);
+        setCreateParentPhone("");
+      } finally {
+        setCreateBusy(false);
+      }
+    },
+    [addStudentToRoster, sessionGradeHint],
   );
 
   const markAllPresent = useCallback(async () => {
@@ -557,16 +644,29 @@ export function SessionAttendanceClient({
                 </Button>
               </div>
 
-              {!isGroupSession && isWritable && (
+              {isWritable && (
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-3">
-                  <label className="block text-sm font-medium" htmlFor="session-add-student">
-                    {t("addStudent")}
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-sm font-medium" htmlFor="session-add-student">
+                      {isGroupSession ? t("addGuestStudent") : t("addStudent")}
+                    </label>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setCreateGrade(sessionGradeHint);
+                        setShowCreateStudent(true);
+                      }}
+                    >
+                      <Icon name="plus" size={14} />
+                      {t("createStudent")}
+                    </Button>
+                  </div>
                   <input
                     id="session-add-student"
                     type="search"
                     className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                    placeholder={t("addStudentPlaceholder")}
+                    placeholder={isGroupSession ? t("addGuestStudentPlaceholder") : t("addStudentPlaceholder")}
                     value={studentQuery}
                     onChange={(event) => setStudentQuery(event.target.value)}
                     autoComplete="off"
@@ -603,7 +703,7 @@ export function SessionAttendanceClient({
                               onClick={() => void addStudentToRoster(student)}
                             >
                               <Icon name="plus" size={14} />
-                              {t("addStudent")}
+                              {isGroupSession ? t("addGuestStudent") : t("addStudent")}
                             </Button>
                           </li>
                         ))}
@@ -834,6 +934,77 @@ export function SessionAttendanceClient({
             </Button>
           </div>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={showCreateStudent}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowCreateStudent(false);
+            setCreateError(null);
+          }
+        }}
+        title={t("createStudentTitle")}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void createStudentAndAdd(createFirstName, createLastName, createGrade, createParentPhone);
+          }}
+        >
+          {createError ? <Alert tone="danger">{tRoot(createError)}</Alert> : null}
+          <Field
+            label={t("createStudentFirstName")}
+            name="create-student-first-name"
+            required
+            value={createFirstName}
+            onChange={(e) => setCreateFirstName(e.target.value)}
+            maxLength={60}
+          />
+          <Field
+            label={t("createStudentLastName")}
+            name="create-student-last-name"
+            required
+            value={createLastName}
+            onChange={(e) => setCreateLastName(e.target.value)}
+            maxLength={60}
+          />
+          <Field
+            label={t("createStudentGrade")}
+            name="create-student-grade"
+            value={createGrade}
+            onChange={(e) => setCreateGrade(e.target.value)}
+            maxLength={40}
+          />
+          <Field
+            label={t("createStudentParentPhone")}
+            name="create-student-parent-phone"
+            type="tel"
+            value={createParentPhone}
+            onChange={(e) => setCreateParentPhone(e.target.value)}
+            maxLength={24}
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setShowCreateStudent(false);
+                setCreateError(null);
+              }}
+              disabled={createBusy}
+            >
+              {t("createStudentCancel")}
+            </Button>
+            <Button
+              type="submit"
+              disabled={createBusy || !createFirstName.trim() || !createLastName.trim()}
+            >
+              {t("createStudentSubmit")}
+            </Button>
+          </div>
+        </form>
       </Dialog>
 
       <Dialog
