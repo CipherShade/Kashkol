@@ -1,6 +1,6 @@
 # Kashkol — Status
 
-**Date:** 2026-11-28 · **Status:** Usage-based platform billing, free/unlimited teacher access, first-class billing exemptions, the audited remediation of F1–F21, the second-audit follow-up, the residual hardening, and the owner's final billing decisions are implemented (`ADR-0045`–`ADR-0051`). Teacher accounts are free with unlimited students and all features; 99 piastres per distinct qualifying student whose two qualifying sessions fall within a rolling 30-day period that includes a session in the billed `Africa/Cairo` month, from workspace activation, is recorded in an append-only ledger with immutable invoices and a manual InstaPay submission/review flow. Teachers send transaction screenshots to `+201004574178` for explicit administrator approval. Corrections are signed credits and reversals; invoices are never rewritten. `/app/billing` is teacher owner-only, `/platform-admin/billing` provides narrow verification, exemptions, evidence, adjustments, release/recovery and the admin-triggered cycle, and `/subscribe` plus the subscription panel are removed; `/app/payments` remains the separate owner-only session-receipt surface. Owner-only collected session earnings, the private status page and physical removal of legacy workspace money storage remain in force (`ADR-0041`–`ADR-0044`). Gate results from this run: lint, typecheck, `npm test` (628 unit tests across 92 files plus 36 UI tests across 5 files), `npm run test:ui` (36/5), `npm run test:integration` (185 across 32 files), build with `NEXT_BUILD_WORKERS=1`, `db:validate`, `db:status` (59 migrations, current), and `git diff --check` all pass. Passing gates are not approval or production readiness. Phase: M1/M2 core + P3 learning media, online assessments, forms, billing, and operational workflows
+**Date:** 2026-11-28 · **Status:** Usage-based platform billing, free/unlimited teacher access, first-class billing exemptions, the audited remediation of F1–F21, the second-audit follow-up, the residual hardening, and the owner's final billing decisions are implemented (`ADR-0045`–`ADR-0051`); the public landing copy was simplified and its payment-assurance paragraphs removed under `ADR-0054` and `ADR-0055`. Teacher accounts are free with unlimited students and all features; 99 piastres per distinct qualifying student whose two qualifying sessions fall within a rolling 30-day period that includes a session in the billed `Africa/Cairo` month, from workspace activation, is recorded in an append-only ledger with immutable invoices and a manual InstaPay submission/review flow. Teachers send transaction screenshots to `+201004574178` for explicit administrator approval. Corrections are signed credits and reversals; invoices are never rewritten. `/app/billing` is teacher owner-only, `/platform-admin/billing` provides narrow verification, exemptions, evidence, adjustments, release/recovery and the admin-triggered cycle, and `/subscribe` plus the subscription panel are removed; `/app/payments` remains the separate owner-only session-receipt surface. Owner-only collected session earnings, the private status page and physical removal of legacy workspace money storage remain in force (`ADR-0041`–`ADR-0044`). Gate results from this run: lint, typecheck, `npm test` (630 unit tests across 92 files plus 36 UI tests across 5 files), `npm run test:ui` (36/5), `npm run test:integration` (185 across 32 files), build with `NEXT_BUILD_WORKERS=1`, `db:validate`, `db:status` (59 migrations, current), and `git diff --check` all pass. Passing gates are not approval or production readiness. Phase: M1/M2 core + P3 learning media, online assessments, forms, billing, and operational workflows
 
 ---
 
@@ -1940,6 +1940,43 @@ production migration, deployed release, or production data change. Passing gates
   all pass. No migration, route, permission, or dependency changed. One earlier integration run was
   invalidated when the local embedded PostgreSQL process was stopped by a background shell timeout;
   the clean rerun against a live database passed 185/185.
+
+### 5.34 Simplified public landing billing copy — 2026-11-28 — `ADR-0054`
+
+- Removed "المنصة المتكاملة للمدرسين المستقلين في مصر" and its English equivalent from the landing
+  metadata. Removed the hero pill that displayed the phrase in both locales.
+- Replaced every public "qualifying student" / "طالب مؤهل" with "student" / "طالب" in the hero note,
+  pricing card, metadata, FAQ and small-screen CTA. The billing rule itself is unchanged: the count
+  still requires two `present`/`late` sessions in a rolling 30-day window that includes the billed
+  `Africa/Cairo` month (`ADR-0051`).
+- Removed the "Free account" / "حساب مجاني" badge and labels from the public landing copy. Teacher
+  access remains free, unlimited and un-gated as required by `ADR-0046`.
+- The pricing card now explains the two-session rule and shows a worked calculation:
+  `20 students × 0.99 EGP = 19.80 EGP for the month`. The example is arithmetic, not a fabricated
+  workspace statistic.
+- Unit tests lock bilingual catalogue parity, the absence of the removed phrases and labels, the
+  per-student period wording, the worked calculation, and the absence of the removed pill/badge
+  translations from the rendered components.
+- Final gate results: lint, typecheck, `npm test` (630 unit tests across 92 files plus 36 UI tests
+  across 5 files), `npm run test:integration` (185 across 32 files), build, `db:validate`,
+  `db:status` (59 migrations, current), and `git diff --check` all pass. No migration, route,
+  permission, dependency, or tenant query changed.
+
+### 5.35 Removed landing payment assurance copy — 2026-11-28 — `ADR-0055`
+
+- Removed the three manual-transfer assurance paragraphs from the pricing card in both locales:
+  "Payment is a manual InstaPay transfer. Kashkol never claims to detect, send, or settle a transfer
+  automatically.", "No automatic card charge.", and "Payment details and submission appear in
+  Billing after you sign in." (with their Arabic equivalents).
+- The remaining short sentence still says truthfully that payment is made by manual InstaPay
+  transfer and reviewed by an administrator; no automatic detection, sending, settlement, or card
+  charge is claimed. The billing implementation and rate are unchanged.
+- Unit tests lock the removal of the three paragraphs from both catalogues and from the rendered
+  pricing section, while preserving the remaining accurate sentence and the worked calculation.
+- Final gate results: lint, typecheck, `npm test` (630 unit tests across 92 files plus 36 UI tests
+  across 5 files), `npm run test:ui` (36/5), `npm run test:integration` (185 across 32 files),
+  build, `db:validate`, `db:status` (59 migrations, current), and `git diff --check` all pass. No
+  migration, route, permission, dependency, or tenant query changed.
 
 ## 6. Implementation plan
 

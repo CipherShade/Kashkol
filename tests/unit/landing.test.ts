@@ -120,7 +120,7 @@ describe("landing page contracts", () => {
     }
   });
 
-  it("publishes free unlimited accounts and the approved 0.99 EGP usage rule", () => {
+  it("publishes the approved 0.99 EGP rule with a worked per-student calculation", () => {
     for (const L of [arL, enL]) {
       const pricing = obj(L.pricing);
       expect(["0.99", "٠٫٩٩"]).toContain(text(pricing.amount));
@@ -128,10 +128,27 @@ describe("landing page contracts", () => {
       text(pricing.cta);
       expect(list(pricing.items)).toHaveLength(PRICING_FEATURES.length);
       expect(text(pricing.planNote)).toMatch(/unlimited|غير محدود/);
+      expect(text(pricing.period)).toMatch(/student|طالب/);
+      expect(text(pricing.calculation)).toMatch(/×/);
+      expect(text(pricing.calculation)).toMatch(/0\.99|٠٫٩٩/);
       expect(text(obj(L.mobileCta).label)).toMatch(/0\.99|٠٫٩٩/);
+      expect(text(obj(L.mobileCta).label)).toMatch(/student|طالب/);
     }
     expect(text(obj(arL.pricing).currency)).toBe("جنيه مصري");
     expect(text(obj(enL.pricing).currency)).toBe("EGP");
+  });
+
+  it("uses only the approved student wording on the public landing page", () => {
+    expect(text(obj(arL.meta).title)).not.toContain("المنصة المتكاملة للمدرسين المستقلين في مصر");
+    expect(text(obj(enL.meta).title)).not.toContain("One workspace for independent teachers in Egypt");
+    for (const L of [arL, enL]) {
+      const landing = allText(L);
+      expect(landing).not.toContain("qualifying student");
+      expect(landing).not.toContain("مؤهل");
+      expect(landing).not.toContain("free account");
+      expect(landing).not.toContain("free teacher account");
+      expect(landing).not.toContain("حساب مجاني");
+    }
   });
 
   it("labels every sample visual and makes no trial, auto-delivery or false capability claim", () => {
@@ -147,6 +164,12 @@ describe("landing page contracts", () => {
       expect(landing).not.toContain("sent automatically");
       expect(landing).not.toContain("delivered automatically");
       expect(landing).not.toContain("أُرسل");
+      expect(landing).not.toContain("payment is a manual instapay transfer");
+      expect(landing).not.toContain("no automatic card charge");
+      expect(landing).not.toContain("payment details and submission appear in billing after you sign in");
+      expect(landing).not.toContain("الدفع تحويل يدوي عبر إنستاباي");
+      expect(landing).not.toContain("لا يوجد خصم آلي من بطاقة ائتمان");
+      expect(landing).not.toContain("تظهر بيانات الدفع وإرسال التحويل في صفحة الفواتير بعد تسجيل الدخول");
       expect(landing).not.toContain("249");
       expect(landing).not.toContain("٢٤٩");
       expect(landing).not.toContain("94.8%");

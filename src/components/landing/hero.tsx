@@ -18,10 +18,6 @@ export async function LandingHero({ signedIn }: { signedIn: boolean }) {
 
       <div className="landing-container landing-v2-hero__grid">
         <div className="landing-hero__copy">
-          <p className="landing-eyebrow landing-eyebrow--pill">
-            <Icon name="shield" size={16} />
-            <span>{t("hero.pill")}</span>
-          </p>
           <h1 id="hero-title" className="landing-title landing-v2-hero__title">{t("hero.title")}</h1>
           <p className="landing-lede">{t("hero.subtitle")}</p>
 

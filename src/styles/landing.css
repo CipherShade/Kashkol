@@ -4295,18 +4295,6 @@
   font-size: 0.74rem;
 }
 
-.landing-v2-pricing__badge {
-  flex: none;
-  padding-block: 0.25rem;
-  padding-inline: 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--primary-tint);
-  color: var(--primary-strong);
-  font-size: 0.68rem;
-  font-weight: 800;
-}
-
 .landing-v2-pricing__price {
   display: flex;
   align-items: baseline;
@@ -4338,14 +4326,17 @@
   font-weight: 700;
 }
 
-.landing-v2-pricing__clarity {
+.landing-v2-pricing__calculation {
   margin: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
+  padding-block: 0.6rem;
+  padding-inline: 0.75rem;
+  border-inline-start: 3px solid var(--primary);
   border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 0.72rem;
+  background: var(--primary-tint);
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.6;
 }
 
@@ -4374,15 +4365,6 @@
 .landing-v2-pricing__cta {
   justify-content: center;
   inline-size: 100%;
-}
-
-.landing-v2-pricing__note,
-.landing-v2-pricing__payment {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-align: center;
 }
 
 .landing-v2-faq {

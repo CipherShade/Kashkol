@@ -88,6 +88,18 @@ describe("landing reference structure", () => {
     expect(landingCss).toContain(".landing-v2-sample-note");
   });
 
+  it("keeps the removed labels out of the rendered landing and shows the calculation", () => {
+    expect(heroSource).not.toContain('t("hero.pill")');
+    expect(sectionsSource).not.toContain('t("badge")');
+    expect(sectionsSource).toContain('t("calculation")');
+    expect(sectionsSource).not.toContain('t("clarity")');
+    expect(sectionsSource).not.toContain('t("paymentNote")');
+    expect(sectionsSource).not.toContain("landing-v2-pricing__note");
+    expect(sectionsSource).not.toContain("landing-v2-pricing__payment");
+    expect(landingCss).toContain(".landing-v2-pricing__calculation");
+    expect(landingCss).not.toContain(".landing-v2-pricing__clarity");
+  });
+
   it("makes no fake WhatsApp delivery or payment claim in source", () => {
     const source = sectionsSource + heroSource;
     expect(source).not.toMatch(/sent automatically|delivered automatically|message delivered/i);

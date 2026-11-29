@@ -5,8 +5,8 @@
   },
   "Landing": {
     "meta": {
-      "title": "Kashkol | One workspace for independent teachers in Egypt",
-      "description": "Kashkol brings students, groups, sessions, attendance, homework, grades and files into one place. Teacher accounts are free with unlimited students; usage billing is 0.99 EGP per qualifying student per Cairo calendar month and payments are verified manually after an InstaPay transfer."
+      "title": "Kashkol | Your private teaching workspace",
+      "description": "Kashkol brings students, groups, sessions, attendance, homework, grades and files into one place. Unlimited students; usage billing is 0.99 EGP per student per month after at least two attended sessions in a 30-day window that includes the billed Cairo calendar month, with manual InstaPay verification."
     },
     "brandAria": "Kashkol home",
     "skipToContent": "Skip to content",
@@ -30,12 +30,11 @@
       "faq": "FAQ"
     },
     "hero": {
-      "pill": "One workspace for independent teachers in Egypt",
       "title": "Focus on teaching. We handle the rest.",
       "subtitle": "Focus on your lesson. Kashkol keeps your work in order: students, groups, sessions, attendance, grades and files — all in one place instead of scattered notebooks and chats.",
       "primaryCta": "Start with Kashkol",
       "secondaryCta": "See how it works",
-      "note": "Free account · unlimited students · 0.99 EGP per qualifying student",
+      "note": "Unlimited students · 0.99 EGP per student / month",
       "trust": {
         "records": "Every number comes from your records",
         "bilingual": "Arabic and English, correct direction",
@@ -297,17 +296,14 @@
     "pricing": {
       "eyebrow": "Transparent pricing",
       "title": "All your tools, with honest usage billing.",
-      "subtitle": "Your account is free with unlimited students. A student is charged 0.99 EGP in a Cairo calendar month only after at least two valid present or late marks. Payments are manual InstaPay transfers verified by the Kashkol team.",
-      "planName": "Free Teacher Account",
-      "planNote": "Every feature and unlimited students. Charges come only from qualifying monthly attendance.",
-      "badge": "Free account",
+      "subtitle": "Every tool and unlimited students are included. A student is counted once in a Cairo calendar month after at least two attended sessions (present or late) in a 30-day window that includes that month. Payments are manual InstaPay transfers verified by the Kashkol team.",
+      "planName": "Teacher Workspace",
+      "planNote": "Every feature and unlimited students. Charges come only from monthly attendance.",
       "amount": "0.99",
       "currency": "EGP",
-      "period": "per qualifying student / month",
-      "clarity": "Payment is a manual InstaPay transfer. Kashkol never claims to detect, send, or settle a transfer automatically.",
+      "period": "per student / month",
+      "calculation": "Example: 20 students who meet the two-session rule × 0.99 EGP = 19.80 EGP for the month.",
       "cta": "Start with Kashkol",
-      "note": "No automatic card charge.",
-      "paymentNote": "Payment details and submission appear in Billing after you sign in.",
       "items": [
         "Students and groups in your workspace",
         "Roster and QR attendance check-in",
@@ -329,7 +325,7 @@
         },
         "start": {
           "question": "How do I get started?",
-          "answer": "Create an account with your email, then add students or import an Excel sheet. Your account is free and unlimited. Usage billing and manual InstaPay verification are available in Billing after you sign in."
+          "answer": "Create an account with your email, then add students or import an Excel sheet. You can add unlimited students. Usage billing and manual InstaPay verification are available in Billing after you sign in."
         },
         "safety": {
           "question": "Are my data and my students' data secure?",
@@ -354,8 +350,8 @@
       ]
     },
     "mobileCta": {
-      "label": "0.99 EGP / qualifying student",
-      "sublabel": "Free account · manual verification",
+      "label": "0.99 EGP / student",
+      "sublabel": "Manual verification",
       "cta": "Start now"
     },
     "footer": {

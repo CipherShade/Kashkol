@@ -327,7 +327,6 @@ export async function LandingPricing({ signedIn }: { signedIn: boolean }) {
               <h3>{t("planName")}</h3>
               <p>{t("planNote")}</p>
             </div>
-            <span className="landing-v2-pricing__badge">{t("badge")}</span>
           </div>
           <div className="landing-v2-pricing__price">
             <strong>{t("amount")}</strong>
@@ -336,7 +335,7 @@ export async function LandingPricing({ signedIn }: { signedIn: boolean }) {
               <small>{t("period")}</small>
             </div>
           </div>
-          <p className="landing-v2-pricing__clarity">{t("clarity")}</p>
+          <p className="landing-v2-pricing__calculation">{t("calculation")}</p>
           <ul className="landing-v2-pricing__features">
             {PRICING_FEATURES.map((feature, index) => (
               <li key={feature}>
@@ -353,8 +352,6 @@ export async function LandingPricing({ signedIn }: { signedIn: boolean }) {
             <span>{signedIn ? root("openApp") : t("cta")}</span>
             <Icon name="arrowRight" size={17} directional />
           </Link>
-          <p className="landing-v2-pricing__note">{t("note")}</p>
-          <p className="landing-v2-pricing__payment">{t("paymentNote")}</p>
         </div>
       </div>
     </section>
