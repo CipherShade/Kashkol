@@ -23,12 +23,20 @@ export const BUILT_APP_PATHS = [
   "/app/audit",
   "/app/team",
   "/app/parent-updates",
+  "/app/performance",
+  "/app/performance/bulk-grades",
 ] as const;
 
 const BUILT_DETAIL_ROOTS = [
   "/app/students",
   "/app/groups",
   "/app/sessions",
+  "/app/performance/students",
+  "/app/performance/classes",
+] as const;
+
+const BUILT_NESTED_DETAIL_SUFFIXES = [
+  { root: "/app/students", suffix: "/progress" },
 ] as const;
 
 export function stripLocale(pathname: string): string {
@@ -52,10 +60,20 @@ export function isBuiltAppPath(pathname: string): boolean {
   const normalized = normalizePath(pathname);
   if ((BUILT_APP_PATHS as readonly string[]).includes(normalized)) return true;
 
-  return BUILT_DETAIL_ROOTS.some((root) => {
-    if (!normalized.startsWith(`${root}/`)) return false;
-    const rest = normalized.slice(root.length + 1);
-    return rest.length > 0 && !rest.includes("/");
+  if (
+    BUILT_DETAIL_ROOTS.some((root) => {
+      if (!normalized.startsWith(`${root}/`)) return false;
+      const rest = normalized.slice(root.length + 1);
+      return rest.length > 0 && !rest.includes("/");
+    })
+  ) {
+    return true;
+  }
+
+  return BUILT_NESTED_DETAIL_SUFFIXES.some(({ root, suffix }) => {
+    if (!normalized.startsWith(`${root}/`) || !normalized.endsWith(suffix)) return false;
+    const middle = normalized.slice(root.length + 1, normalized.length - suffix.length);
+    return middle.length > 0 && !middle.includes("/");
   });
 }
 

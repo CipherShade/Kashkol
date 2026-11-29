@@ -17,13 +17,20 @@ describe("production app-path guard", () => {
     expect(isBuiltAppPath("/en/app/students")).toBe(true);
     expect(isBuiltAppPath("/ar/app/groups")).toBe(true);
     expect(isBuiltAppPath("/en/app/billing")).toBe(true);
+    expect(isBuiltAppPath("/en/app/performance")).toBe(true);
+    expect(isBuiltAppPath("/ar/app/performance/bulk-grades")).toBe(true);
   });
 
   it("recognises a built detail path but not a nested planned one", () => {
     expect(isBuiltAppPath("/en/app/students/student-1")).toBe(true);
+    expect(isBuiltAppPath("/en/app/students/student-1/progress")).toBe(true);
     expect(isBuiltAppPath("/ar/app/groups/group-1?tab=students")).toBe(true);
+    expect(isBuiltAppPath("/en/app/performance/students/student-1")).toBe(true);
+    expect(isBuiltAppPath("/ar/app/performance/classes/group-1")).toBe(true);
     expect(isBuiltAppPath("/en/app/students/student-1/edit")).toBe(false);
     expect(isBuiltAppPath("/en/app/groups/group-1/sessions")).toBe(false);
+    expect(isBuiltAppPath("/en/app/performance/unknown")).toBe(false);
+    expect(isBuiltAppPath("/en/app/performance/students/student-1/extra")).toBe(false);
   });
 
   it("treats a planned and an unknown module as not built", () => {
@@ -72,6 +79,8 @@ describe("production app-path guard", () => {
       "/app/audit",
       "/app/team",
       "/app/parent-updates",
+      "/app/performance",
+      "/app/performance/bulk-grades",
     ]);
   });
 });
