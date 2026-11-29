@@ -119,6 +119,15 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: { resource: "grades", action: "read" },
         flow: "F-P1-09",
       },
+      {
+        key: "forms",
+        href: "/forms",
+        labelKey: "items.forms",
+        icon: "clipboard",
+        status: "available",
+        milestone: "M2",
+        permission: { resource: "forms", action: "read" },
+      },
     ],
   },
   {
