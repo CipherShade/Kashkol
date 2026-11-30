@@ -93,6 +93,16 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: { resource: "sessions", action: "read" },
         flow: "F-P1-05",
       },
+      {
+        key: "calendar",
+        href: "/app/calendar",
+        labelKey: "items.calendar",
+        icon: "calendar",
+        status: "available",
+        milestone: "M1",
+        permission: { resource: "sessions", action: "read" },
+        flow: "F-P1-05",
+      },
     ],
   },
   {

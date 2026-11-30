@@ -54,8 +54,10 @@ describe("application navigation", () => {
       "/app/students",
       "/app/groups",
       "/app/sessions",
+      "/app/calendar",
       "/app/homework",
       "/app/assessments",
+      "/forms",
       "/app/reports",
       "/app/performance",
       "/app/follow-ups",
@@ -172,6 +174,16 @@ describe("application navigation", () => {
       }
       if (href === "/app/sessions") {
         expect(fs.existsSync(path.join(appRoot, "sessions", "page.tsx"))).toBe(true);
+        continue;
+      }
+      if (href === "/app/calendar") {
+        expect(fs.existsSync(path.join(appRoot, "calendar", "page.tsx"))).toBe(true);
+        continue;
+      }
+      if (href === "/forms") {
+        expect(
+          fs.existsSync(path.join(process.cwd(), "src", "app", "[locale]", "forms", "page.tsx")),
+        ).toBe(true);
         continue;
       }
       expect(findPlannedModule(href.replace("/app/", ""))).toBeDefined();

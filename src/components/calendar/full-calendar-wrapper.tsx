@@ -137,9 +137,12 @@ export function FullCalendarWrapper() {
     }
   }, [t]);
 
-  const handleEventClick = useCallback((info: { event: { id: string } }) => {
-    window.open(`/app/sessions/${encodeURIComponent(info.event.id)}`, "_blank");
-  }, []);
+  const handleEventClick = useCallback(
+    (info: { event: { id: string } }) => {
+      window.open(`/${locale}/app/sessions/${encodeURIComponent(info.event.id)}`, "_blank");
+    },
+    [locale],
+  );
 
   const handleNav = useCallback((action: "prev" | "next" | "today") => {
     setDate((d) => {
@@ -231,8 +234,6 @@ export function FullCalendarWrapper() {
           locale={locale === "ar" ? "ar" : "en"}
           direction={locale === "ar" ? "rtl" : "ltr"}
           height="auto"
-          eventContent={() => null}
-          eventClass="fullcalendar-event"
           slotMinTime="07:00:00"
           slotMaxTime="22:00:00"
           allDaySlot={false}

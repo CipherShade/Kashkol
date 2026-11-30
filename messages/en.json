@@ -532,6 +532,8 @@
     "tabWorkspace": "Workspace",
     "tabTeam": "Team",
     "tabSessions": "Sessions",
+    "tabNotifications": "Notifications",
+    "notificationsOutboxHint": "Inspect the message outbox and delivery logs for this workspace. Failed messages can be retried immediately.",
     "profileSection": "Workspace identity",
     "thresholdsSection": "Follow-up thresholds",
     "workspaceTheme": "Workspace default theme",
@@ -780,6 +782,26 @@
     "recordType": "Record type",
     "empty": "No audit events have been recorded."
   },
+  "MessagingOutbox": {
+    "tabOutbox": "Message outbox",
+    "tabLogs": "Delivery logs",
+    "all": "All",
+    "empty": "No messages in the outbox.",
+    "logsEmpty": "No delivery log entries yet.",
+    "total": "{count, plural, =1 {1 message} other {# messages}} in outbox",
+    "attempts": "{n}/{max} attempts",
+    "retry": "Retry now",
+    "status": {
+      "pending": "Pending",
+      "prepared": "Prepared",
+      "sending": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "retried": "Retried"
+    }
+  },
   "MessagingSettings": {
     "loading": "Loading notification preferences…",
     "loadFailed": "Notification preferences could not be loaded. Check your integrations permission and try again.",
@@ -917,6 +939,7 @@
       "students": "Students",
       "groups": "Groups",
       "sessions": "Sessions",
+      "calendar": "Calendar",
       "attendance": "Attendance",
       "homework": "Homework",
       "assessments": "Assessments",
@@ -2010,6 +2033,7 @@
     "thisWeek": "This week",
     "today": "Today",
     "noSessions": "No sessions",
+    "noAccess": "You do not have permission to view sessions.",
     "group": "Group",
     "independent": "Independent (no group)",
     "grade": "Grade",

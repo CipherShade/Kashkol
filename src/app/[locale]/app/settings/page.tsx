@@ -23,6 +23,7 @@ import { DataBackupClient } from "@/components/workspace/data-backup-client";
 import { AcademicTermsClient } from "@/components/terms/terms-client";
 import { getTerms } from "@/modules/terms/service";
 import { currentDateInTimezone } from "@/modules/payments/calculations";
+import { MessagingOutboxClient } from "@/components/messaging/messaging-outbox-client";
 
 export async function generateMetadata({
   params,
@@ -82,11 +83,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   });
 
   const termsT = await getTranslations("AcademicTerms");
+  const outboxT = await getTranslations("MessagingOutbox");
   const tabItems = [
     { value: "workspace", label: t("tabWorkspace") },
     ...(canSeeTeam ? [{ value: "team", label: t("tabTeam") }] : []),
     { value: "terms", label: termsT("tab") },
     { value: "sessions", label: t("tabSessions") },
+    ...(canReadIntegrations ? [{ value: "notifications", label: t("tabNotifications") }] : []),
     ...(scope.role === "owner" ? [{ value: "data", label: t("tabData") }] : []),
   ];
 
@@ -296,6 +299,21 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
               />
               <CardBody>
                 <DataBackupClient />
+              </CardBody>
+            </Card>
+          </TabPanel>
+        ) : null}
+
+        {canReadIntegrations ? (
+          <TabPanel value="notifications">
+            <Card labelledBy="notifications-outbox-title">
+              <CardHeader
+                title={outboxT("tabOutbox")}
+                titleId="notifications-outbox-title"
+                description={t("notificationsOutboxHint")}
+              />
+              <CardBody>
+                <MessagingOutboxClient canRetry={canWriteIntegrations} />
               </CardBody>
             </Card>
           </TabPanel>
