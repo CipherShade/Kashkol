@@ -224,3 +224,43 @@ export async function findFormSubmissionDetail(
     }),
   );
 }
+
+export async function findFormAnalyticsData(
+  scope: Pick<Scope, "workspaceId">,
+  formId: string,
+) {
+  return withScope(scope, async (tx) => {
+    const form = await tx.form.findFirst({
+      where: { id: formId, workspaceId: scope.workspaceId },
+      select: formDetailSelect,
+    });
+    if (!form) return null;
+
+    const submissions = await tx.formSubmission.findMany({
+      where: {
+        workspaceId: scope.workspaceId,
+        formId,
+        archivedAt: null,
+      },
+      orderBy: [{ submittedAt: "asc" }],
+      select: {
+        id: true,
+        submissionMode: true,
+        submittedAt: true,
+        answers: {
+          select: {
+            questionId: true,
+            valueJson: true,
+            files: {
+              select: {
+                fileId: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return { form, submissions };
+  });
+}

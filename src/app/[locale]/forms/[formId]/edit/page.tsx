@@ -8,6 +8,7 @@ import { Checkbox, Input, Select, Textarea } from "@/components/ui/form";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { readErrorMessageKey, useApiErrorMessage } from "@/modules/forms/client-api";
+import { buildPublicFormUrl, canSharePublicForm } from "@/modules/forms/share-link";
 import { formDefinitionSchema, parseFormInput } from "@/modules/forms/schemas";
 
 import {
@@ -95,6 +96,17 @@ export default function FormEditorPage({
     setLoading(true);
     setErrorMsg(null);
     setReloadToken((token) => token + 1);
+  };
+
+  const handleCopyLink = async () => {
+    if (!formState) return;
+    try {
+      const url = buildPublicFormUrl(window.location.origin, locale, formState.id);
+      await navigator.clipboard.writeText(url);
+      pushToast({ title: t("linkCopied"), tone: "success" });
+    } catch {
+      pushToast({ title: t("copyLinkFailed"), tone: "danger" });
+    }
   };
 
   const mutate = (updater: (current: FormDefinitionState) => FormDefinitionState) => {
@@ -939,6 +951,16 @@ export default function FormEditorPage({
               <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
                 {t("editor.unsavedChanges")}
               </span>
+            )}
+            <Link href={`/forms/${formId}/analytics`}>
+              <Button variant="outline" size="sm">
+                📊 {t("analytics")}
+              </Button>
+            </Link>
+            {canSharePublicForm(formState) && (
+              <Button variant="outline" size="sm" onClick={() => void handleCopyLink()}>
+                🔗 {t("copyLink")}
+              </Button>
             )}
             <Button variant="outline" size="sm" onClick={() => setPreviewMode(!previewMode)}>
               {previewMode ? t("editor.editMode") : t("editor.previewMode")}

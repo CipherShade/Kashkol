@@ -16,6 +16,7 @@ import {
 } from "./logic";
 import {
   DB_NULL,
+  findFormAnalyticsData,
   findFormDetail,
   findFormDetailTx,
   findFormSubmissionDetail,
@@ -24,6 +25,7 @@ import {
   type JsonInput,
   type NullableJsonInput,
 } from "./repository";
+import { buildFormAnalytics } from "./analytics";
 import type {
   DuplicateFormInput,
   FormDefinitionInput,
@@ -1172,4 +1174,11 @@ export async function getFormSubmission(scope: Scope, submissionId: string) {
   const submission = await findFormSubmissionDetail(scope, submissionId);
   if (!submission) throw new AppError("NOT_FOUND");
   return submission;
+}
+
+export async function getFormAnalytics(scope: Scope, formId: string) {
+  authorize(scope, "forms", "read");
+  const data = await findFormAnalyticsData(scope, formId);
+  if (!data) throw new AppError("NOT_FOUND");
+  return buildFormAnalytics(data.form, data.submissions);
 }

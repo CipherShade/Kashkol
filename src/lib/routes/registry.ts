@@ -914,6 +914,13 @@ export const ROUTES: RouteEntry[] = [
     description: "Read one form submission and its answers.",
   },
   {
+    path: "/api/forms/[formId]/analytics",
+    methods: ["GET"],
+    access: "workspace",
+    tenantScoped: true,
+    description: "Read aggregated response analytics for a form.",
+  },
+  {
     path: "/api/forms/public/[formId]/submit",
     methods: ["GET", "POST"],
     access: "public",

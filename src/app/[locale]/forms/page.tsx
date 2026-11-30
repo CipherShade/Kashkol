@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/feedback";
 import { useToast } from "@/components/ui/toast";
 import { readErrorMessageKey, useApiErrorMessage } from "@/modules/forms/client-api";
+import { buildPublicFormUrl, canSharePublicForm } from "@/modules/forms/share-link";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,14 @@ interface FormListItem {
   id: string;
   title: string;
   status: "draft" | "published" | "archived";
+  isPublic: boolean;
   publicSlug: string | null;
+  acceptingResponses: boolean;
   updatedAt: string;
+  _count?: {
+    questions: number;
+    submissions: number;
+  };
 }
 
 export default function FormsDashboardPage() {
@@ -62,6 +69,16 @@ export default function FormsDashboardPage() {
     setLoading(true);
     setErrorMsg(null);
     setReloadToken((token) => token + 1);
+  };
+
+  const handleCopyLink = async (formId: string) => {
+    try {
+      const url = buildPublicFormUrl(window.location.origin, locale, formId);
+      await navigator.clipboard.writeText(url);
+      pushToast({ title: t("linkCopied"), tone: "success" });
+    } catch {
+      pushToast({ title: t("copyLinkFailed"), tone: "danger" });
+    }
   };
 
   const runAction = async (
@@ -160,11 +177,29 @@ export default function FormsDashboardPage() {
                   <h3 className="font-semibold text-lg leading-snug truncate">{form.title}</h3>
                   <Badge className={statusColor(form.status)} variant="secondary">{t(`status.${form.status}`)}</Badge>
                 </div>
-                <div className="text-sm text-muted-foreground">{new Date(form.updatedAt).toLocaleDateString()}</div>
-                <div className="flex items-center gap-2 mt-auto pt-2">
+                <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                  <span>{new Date(form.updatedAt).toLocaleDateString()}</span>
+                  <span>
+                    {t("responsesCount", { count: form._count?.submissions ?? 0 })}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-auto pt-2">
                   <Link href={`/forms/${form.id}/edit`}>
                     <Button variant="outline" size="sm" className="gap-1">✏ {t("edit")}</Button>
                   </Link>
+                  <Link href={`/forms/${form.id}/analytics`}>
+                    <Button variant="outline" size="sm" className="gap-1">📊 {t("analytics")}</Button>
+                  </Link>
+                  {canSharePublicForm(form) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => void handleCopyLink(form.id)}
+                    >
+                      🔗 {t("copyLink")}
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
