@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/form";
+import { useToast } from "@/components/ui/toast";
 import { minorUnitsToEgp } from "@/modules/payments/schemas";
 
 type SessionEarnings = {
@@ -37,6 +38,7 @@ type Dashboard = {
 
 export function PaymentsClient({ initialData, today }: { initialData: Dashboard; today: string }) {
   const t = useTranslations("Payments");
+  const toast = useToast();
   const [data, setData] = useState(initialData);
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -83,8 +85,10 @@ export function PaymentsClient({ initialData, today }: { initialData: Dashboard;
       setReceiptKey(crypto.randomUUID());
       formElement.reset();
       await reload(1, selectedSession);
+      toast({ title: t("recordButton"), tone: "success" });
     } catch {
       setError(true);
+      toast({ title: t("requestError"), tone: "danger" });
     } finally {
       setBusy(false);
     }
@@ -131,26 +135,49 @@ export function PaymentsClient({ initialData, today }: { initialData: Dashboard;
           {data.sessions.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("emptyHistory")}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead>
-                  <tr>
-                    <th className="p-2 text-start">{t("session")}</th>
-                    <th className="p-2 text-start">{t("price")}</th>
-                    <th className="p-2 text-start">{t("received")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.sessions.map((session) => (
-                    <tr key={session.id} className="border-t border-border">
-                      <td className="p-2">{sessionLabel(session)} · {new Date(session.startsAt).toLocaleDateString()}</td>
-                      <td className="p-2">{session.pricePerStudentMinor != null ? `${minorUnitsToEgp(session.pricePerStudentMinor)} EGP` : "—"}</td>
-                      <td className="p-2">{minorUnitsToEgp(session.collectedRevenueMinor)} EGP</td>
+            <>
+              <div className="overflow-x-auto app-desktop-table">
+                <table className="w-full text-start text-sm">
+                  <thead>
+                    <tr>
+                      <th className="p-2 text-start">{t("session")}</th>
+                      <th className="p-2 text-start">{t("price")}</th>
+                      <th className="p-2 text-start">{t("received")}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {data.sessions.map((session) => (
+                      <tr key={session.id} className="border-t border-border">
+                        <td className="p-2">{sessionLabel(session)} · {new Date(session.startsAt).toLocaleDateString()}</td>
+                        <td className="p-2">{session.pricePerStudentMinor != null ? `${minorUnitsToEgp(session.pricePerStudentMinor)} EGP` : "—"}</td>
+                        <td className="p-2">{minorUnitsToEgp(session.collectedRevenueMinor)} EGP</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="app-mobile-list">
+                {data.sessions.map((session) => (
+                  <article key={session.id} className="app-mobile-card">
+                    <div className="app-mobile-card-head">
+                      <span className="app-list-row-title">{sessionLabel(session)}</span>
+                      <span className="app-list-row-meta">{new Date(session.startsAt).toLocaleDateString()}</span>
+                    </div>
+                    <div className="app-mobile-card-meta">
+                      <div className="app-mobile-card-meta-item">
+                        <span className="app-mobile-card-meta-label">{t("price")}</span>
+                        <span>{session.pricePerStudentMinor != null ? `${minorUnitsToEgp(session.pricePerStudentMinor)} EGP` : "—"}</span>
+                      </div>
+                      <div className="app-mobile-card-meta-item">
+                        <span className="app-mobile-card-meta-label">{t("received")}</span>
+                        <span>{minorUnitsToEgp(session.collectedRevenueMinor)} EGP</span>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </>
           )}
         </CardBody>
       </Card>
@@ -193,31 +220,59 @@ export function PaymentsClient({ initialData, today }: { initialData: Dashboard;
           {data.payments.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("emptyHistory")}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-start text-sm">
-                <thead>
-                  <tr>
-                    <th className="p-2 text-start">{t("session")}</th>
-                    <th className="p-2 text-start">{t("amount")}</th>
-                    <th className="p-2 text-start">{t("method")}</th>
-                    <th className="p-2 text-start">{t("paidOn")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.payments.map((payment) => {
-                    const session = data.sessions.find((candidate) => candidate.id === payment.sessionId);
-                    return (
-                      <tr key={payment.id} className="border-t border-border">
-                        <td className="p-2">{session ? `${sessionLabel(session)} · ${new Date(session.startsAt).toLocaleDateString()}` : t("unspecified")}</td>
-                        <td className="p-2">{minorUnitsToEgp(payment.amountMinor)} EGP</td>
-                        <td className="p-2">{payment.method === "other" ? payment.methodLabel ?? t("other") : payment.method}</td>
-                        <td className="p-2">{payment.paidOn}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="overflow-x-auto app-desktop-table">
+                <table className="w-full text-start text-sm">
+                  <thead>
+                    <tr>
+                      <th className="p-2 text-start">{t("session")}</th>
+                      <th className="p-2 text-start">{t("amount")}</th>
+                      <th className="p-2 text-start">{t("method")}</th>
+                      <th className="p-2 text-start">{t("paidOn")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.payments.map((payment) => {
+                      const session = data.sessions.find((candidate) => candidate.id === payment.sessionId);
+                      return (
+                        <tr key={payment.id} className="border-t border-border">
+                          <td className="p-2">{session ? `${sessionLabel(session)} · ${new Date(session.startsAt).toLocaleDateString()}` : t("unspecified")}</td>
+                          <td className="p-2">{minorUnitsToEgp(payment.amountMinor)} EGP</td>
+                          <td className="p-2">{payment.method === "other" ? payment.methodLabel ?? t("other") : payment.method}</td>
+                          <td className="p-2">{payment.paidOn}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="app-mobile-list">
+                {data.payments.map((payment) => {
+                  const session = data.sessions.find((candidate) => candidate.id === payment.sessionId);
+                  return (
+                    <article key={payment.id} className="app-mobile-card">
+                      <div className="app-mobile-card-head">
+                        <span className="app-list-row-title">
+                          {session ? `${sessionLabel(session)} · ${new Date(session.startsAt).toLocaleDateString()}` : t("unspecified")}
+                        </span>
+                        <span className="app-list-row-title">{minorUnitsToEgp(payment.amountMinor)} EGP</span>
+                      </div>
+                      <div className="app-mobile-card-meta">
+                        <div className="app-mobile-card-meta-item">
+                          <span className="app-mobile-card-meta-label">{t("method")}</span>
+                          <span>{payment.method === "other" ? payment.methodLabel ?? t("other") : payment.method}</span>
+                        </div>
+                        <div className="app-mobile-card-meta-item">
+                          <span className="app-mobile-card-meta-label">{t("paidOn")}</span>
+                          <span>{payment.paidOn}</span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
           )}
           <nav aria-label={t("historyPagination")} className="flex items-center justify-between gap-3 border-t border-border pt-2">
             <Button variant="secondary" size="sm" onClick={() => void reload(page - 1).catch(() => setError(true))} disabled={page <= 1 || busy}>

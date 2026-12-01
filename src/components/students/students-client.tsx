@@ -11,6 +11,7 @@ import { EmptyState, Alert } from "@/components/ui/feedback";
 import { FormField, Input, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Stat } from "@/components/ui/stat";
+import { useToast } from "@/components/ui/toast";
 import { Link } from "@/i18n/navigation";
 import {
   archiveStudentAction,
@@ -69,6 +70,7 @@ export function StudentsClient({
   labels,
 }: StudentsClientProps) {
   const router = useRouter();
+  const toast = useToast();
   const [isPending, startTransition] = useTransition();
 
   // Search & Filters state
@@ -163,14 +165,18 @@ export function StudentsClient({
         setDuplicateWarning(labels.duplicateWarningDesc ?? "A student with a matching phone number or name already exists in this workspace.");
       } else {
         const key = result.errorKey ?? "errors.generic";
-        setStatusMessage({ text: labels[key] ?? key, tone: "danger" });
+        const text = labels[key] ?? key;
+        setStatusMessage({ text, tone: "danger" });
+        toast({ title: text, tone: "danger" });
       }
     } else {
       setAddModalOpen(false);
       if (result.oneTimeCredential) {
         setOneTimeCredential(result.oneTimeCredential);
       } else {
-        setStatusMessage({ text: labels.createdSuccess ?? "Student created successfully.", tone: "success" });
+        const text = labels.createdSuccess ?? "Student created successfully.";
+        setStatusMessage({ text, tone: "success" });
+        toast({ title: text, tone: "success" });
       }
       startTransition(() => router.refresh());
     }
@@ -186,11 +192,15 @@ export function StudentsClient({
     setAddFormPending(false);
     if (result.status === "error") {
       const key = result.errorKey ?? "errors.generic";
-      setStatusMessage({ text: labels[key] ?? key, tone: "danger" });
+      const text = labels[key] ?? key;
+      setStatusMessage({ text, tone: "danger" });
+      toast({ title: text, tone: "danger" });
     } else {
       setEditModalOpen(false);
       setEditingStudent(null);
-      setStatusMessage({ text: labels.updatedSuccess ?? "Student updated successfully.", tone: "success" });
+      const text = labels.updatedSuccess ?? "Student updated successfully.";
+      setStatusMessage({ text, tone: "success" });
+      toast({ title: text, tone: "success" });
       startTransition(() => router.refresh());
     }
   }
@@ -199,10 +209,14 @@ export function StudentsClient({
     startTransition(async () => {
       if (student.archivedAt) {
         await restoreStudentAction(student.id);
-        setStatusMessage({ text: labels.restoredSuccess ?? "Student restored.", tone: "success" });
+        const text = labels.restoredSuccess ?? "Student restored.";
+        setStatusMessage({ text, tone: "success" });
+        toast({ title: text, tone: "success" });
       } else {
         await archiveStudentAction(student.id);
-        setStatusMessage({ text: labels.archivedSuccess ?? "Student archived.", tone: "success" });
+        const text = labels.archivedSuccess ?? "Student archived.";
+        setStatusMessage({ text, tone: "success" });
+        toast({ title: text, tone: "success" });
       }
       router.refresh();
     });
@@ -595,13 +609,14 @@ export function StudentsClient({
           </CardBody>
         </Card>
       ) : (
-        <div className="app-table-card">
-          <div
-            className="ui-table-scroll"
-            role="region"
-            aria-label={labels.tableLabel ?? "Students table"}
-            tabIndex={0}
-          >
+        <>
+          <div className="app-table-card app-desktop-table">
+            <div
+              className="ui-table-scroll"
+              role="region"
+              aria-label={labels.tableLabel ?? "Students table"}
+              tabIndex={0}
+            >
             <table className="ui-table">
               <caption className="ui-visually-hidden">
                 {labels.tableLabel ?? "Students table"}
@@ -768,7 +783,108 @@ export function StudentsClient({
               </tbody>
             </table>
           </div>
-        </div>
+          </div>
+
+          <div className="app-mobile-list" aria-label={labels.tableLabel ?? "Students list"}>
+            {initialStudents.map((student) => (
+              <article key={student.id} className="app-mobile-card">
+                <div className="app-mobile-card-head">
+                  <span className="app-person">
+                    <Avatar name={`${student.firstName} ${student.lastName}`} size="sm" />
+                    <span className="app-person-text">
+                      <Link
+                        href={`/app/students/${student.id}`}
+                        className="app-student-link"
+                      >
+                        {student.firstName} {student.lastName}
+                      </Link>
+                      {student.grade ? (
+                        <span className="app-student-meta">{student.grade}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                  {statusBadge(student.status)}
+                </div>
+
+                {student.groups.length > 0 ? (
+                  <div className="app-group-chips">
+                    {student.groups.map((g) => (
+                      <Badge key={g.id} tone="neutral">
+                        {g.name}
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="app-mobile-card-meta">
+                  <div className="app-mobile-card-meta-item">
+                    <span className="app-mobile-card-meta-label">{labels.attendanceRate ?? "Attendance"}</span>
+                    <span>{student.attendanceRate !== null ? `${student.attendanceRate}%` : "—"}</span>
+                  </div>
+                  <div className="app-mobile-card-meta-item">
+                    <span className="app-mobile-card-meta-label">{labels.quizAverage ?? "Quiz average"}</span>
+                    <span>{student.quizAverage !== null ? `${student.quizAverage}%` : "—"}</span>
+                  </div>
+                  {student.phoneE164 ? (
+                    <div className="app-mobile-card-meta-item">
+                      <span className="app-mobile-card-meta-label">{labels.phone ?? "Phone"}</span>
+                      <a
+                        href={`https://wa.me/${student.phoneE164.replace(/\+/g, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="app-whatsapp"
+                      >
+                        <Icon name="whatsapp" size={12} />
+                        <span dir="ltr">{student.phoneE164}</span>
+                      </a>
+                    </div>
+                  ) : null}
+                  {student.parentName || student.parentPhoneE164 ? (
+                    <div className="app-mobile-card-meta-item">
+                      <span className="app-mobile-card-meta-label">{labels.parent ?? "Parent"}</span>
+                      <span>{student.parentName || student.parentPhoneE164}</span>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="app-mobile-card-actions">
+                  <Link
+                    href={`/app/students/${student.id}`}
+                    className="ui-button"
+                    data-variant="secondary"
+                    data-size="sm"
+                  >
+                    <Icon name="eye" size={14} />
+                    <span>{labels.viewStudent ?? "View"}</span>
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEditingStudent(student);
+                      setEditModalOpen(true);
+                    }}
+                  >
+                    <Icon name="edit" size={14} />
+                    <span>{labels.editStudent ?? "Edit"}</span>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleArchiveToggle(student)}
+                  >
+                    <Icon name={student.archivedAt ? "refresh" : "trash"} size={14} />
+                    <span>
+                      {student.archivedAt
+                        ? (labels.restoreStudent ?? "Restore")
+                        : (labels.archiveStudent ?? "Archive")}
+                    </span>
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       )}
 
       {/* Pagination controls */}

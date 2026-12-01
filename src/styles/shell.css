@@ -1814,3 +1814,344 @@
     block-size: 2.5rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Standardized widget rows, spotlight cards, and mobile list views
+ * ------------------------------------------------------------------------- */
+.app-card-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.app-inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.app-empty-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 2rem;
+  padding-inline: 1rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.app-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--muted);
+}
+
+.app-empty-icon[data-tone="success"] {
+  background: var(--success-tint);
+  color: var(--success-ink);
+}
+
+.app-empty-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.app-empty-subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.app-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.app-list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding-block: 0.85rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.app-list-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-inline-size: 12rem;
+  flex: 1 1 14rem;
+}
+
+.app-list-row-title {
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--ink);
+}
+
+.app-list-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block-start: 0.15rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.app-dot-indicator {
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+  background: var(--primary);
+}
+
+.app-alert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.75rem;
+  margin-block-end: 1.15rem;
+}
+
+.app-alert-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.app-alert-card[data-tone="danger"] {
+  border-color: var(--danger-border);
+  background: var(--danger-tint);
+}
+
+.app-alert-card[data-tone="warn"] {
+  border-color: var(--warning-border);
+  background: var(--warn-tint);
+}
+
+.app-alert-card-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--primary-strong);
+}
+
+.app-alert-card[data-tone="danger"] .app-alert-card-icon {
+  color: var(--danger-ink);
+}
+
+.app-alert-card[data-tone="warn"] .app-alert-card-icon {
+  color: var(--warn-ink);
+}
+
+.app-pending-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 0.85rem;
+}
+
+.app-pending-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.app-pending-card-foot {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.7rem;
+}
+
+.app-pending-card-foot .ui-button {
+  inline-size: 100%;
+  justify-content: center;
+}
+
+/* Next-session spotlight on Today dashboard ------------------------------- */
+.app-next-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1.15rem;
+  padding-inline: 1.35rem;
+  border: 1px solid var(--card-invert-border);
+  border-radius: var(--radius-lg);
+  background: var(--card-invert-bg);
+  color: var(--card-invert-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.app-next-session-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-inline-size: 0;
+  flex: 1 1 16rem;
+}
+
+.app-next-session-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--card-invert-muted);
+}
+
+:root[lang="ar"] .app-next-session-eyebrow {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.app-next-session-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--card-invert-ink);
+}
+
+.app-next-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--card-invert-muted);
+}
+
+.app-next-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Route-level view switcher (e.g. Sessions/Calendar, Reports/Performance) */
+.app-route-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.app-route-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.2rem;
+  padding-block: 0.35rem;
+  padding-inline: 0.95rem;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.app-route-tab:hover {
+  color: var(--ink);
+}
+
+.app-route-tab[data-active="true"] {
+  background: var(--primary);
+  color: var(--primary-contrast);
+}
+
+/* Responsive table -> mobile card list ---------------------------------- */
+.app-mobile-list {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .app-desktop-table {
+    display: none;
+  }
+
+  .app-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .app-mobile-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.95rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+
+  .app-mobile-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .app-mobile-card-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .app-mobile-card-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-inline-size: 0;
+  }
+
+  .app-mobile-card-meta-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--muted-2);
+  }
+
+  .app-mobile-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-block-start: 0.6rem;
+    border-block-start: 1px solid var(--border);
+  }
+
+  .app-mobile-card-actions > .ui-button,
+  .app-mobile-card-actions > a.ui-button {
+    flex: 1 1 auto;
+  }
+}

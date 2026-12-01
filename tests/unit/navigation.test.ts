@@ -54,12 +54,10 @@ describe("application navigation", () => {
       "/app/students",
       "/app/groups",
       "/app/sessions",
-      "/app/calendar",
       "/app/homework",
       "/app/assessments",
       "/forms",
       "/app/reports",
-      "/app/performance",
       "/app/follow-ups",
       "/app/files",
       "/app/team",
@@ -68,6 +66,8 @@ describe("application navigation", () => {
       "/app/billing",
       "/app/settings",
     ]);
+    const icons = groups.flatMap((g) => g.items.map((item) => item.icon));
+    expect(new Set(icons).size).toBe(icons.length);
     expect(isDevelopmentBuild("production")).toBe(false);
     expect(isDevelopmentBuild("development")).toBe(true);
   });

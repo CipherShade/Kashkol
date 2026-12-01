@@ -12,6 +12,7 @@ import { PerformanceSettingsClient } from "@/components/performance/performance-
 import { Alert } from "@/components/ui/feedback";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { FormField, Input, Select } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import { Stat } from "@/components/ui/stat";
 import { DataTable, type Column } from "@/components/ui/table";
@@ -50,6 +51,7 @@ export default async function PerformancePage({
   setRequestLocale(locale);
   const { scope } = await requireStaffSession();
   const t = await getTranslations("Performance");
+  const navT = await getTranslations("Nav.items");
   if (!isAllowed(scope, "grades", "read")) {
     return (
       <div className="app-page">
@@ -168,11 +170,23 @@ export default async function PerformancePage({
         title={t("overview.title")}
         description={t("subtitle")}
         actions={
-          canWrite ? (
-            <Link className="ui-button" data-variant="secondary" href="/app/performance/bulk-grades">
-              {t("bulk.title")}
-            </Link>
-          ) : null
+          <div className="app-inline-actions">
+            <nav className="app-route-tabs" aria-label={t("title")}>
+              <Link href="/app/reports" className="app-route-tab" data-active={false}>
+                <Icon name="bar" size={14} />
+                <span>{navT("reports")}</span>
+              </Link>
+              <Link href="/app/performance" className="app-route-tab" data-active={true}>
+                <Icon name="activity" size={14} />
+                <span>{navT("performance")}</span>
+              </Link>
+            </nav>
+            {canWrite ? (
+              <Link className="ui-button" data-variant="secondary" href="/app/performance/bulk-grades">
+                {t("bulk.title")}
+              </Link>
+            ) : null}
+          </div>
         }
       />
 

@@ -31,7 +31,7 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
     <Card labelledBy="today-operations-title" className="app-page-section">
       <CardHeader
         title={
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="app-card-title-row">
             <Icon name="calendar" size={20} />
             <span>{t("todayTitle")}</span>
             <Badge tone="primary">
@@ -46,9 +46,9 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
             : t("todaySubtitle")
         }
         actions={
-          <div style={{ display: "flex", gap: "8px" }}>
+          <div className="app-inline-actions">
             <Link
-              href="/app/calendar"
+              href="/app/sessions?view=calendar"
               className="ui-button"
               data-variant="secondary"
               data-size="sm"
@@ -61,38 +61,16 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
       />
       <CardBody>
         {sessions.length === 0 ? (
-          <div
-            style={{
-              padding: "36px 16px",
-              textAlign: "center",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                borderRadius: "50%",
-                backgroundColor: "var(--surface-sunken)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "var(--muted)",
-              }}
-            >
+          <div className="app-empty-panel">
+            <div className="app-empty-icon">
               <Icon name="calendar" size={24} />
             </div>
             <div>
-              <p style={{ fontWeight: 600, color: "var(--ink)", margin: 0 }}>{t("todayEmptyTitle")}</p>
-              <p style={{ fontSize: "0.875rem", color: "var(--muted)", margin: "4px 0 0" }}>
-                {t("todayEmptySubtitle")}
-              </p>
+              <p className="app-empty-title">{t("todayEmptyTitle")}</p>
+              <p className="app-empty-subtitle">{t("todayEmptySubtitle")}</p>
             </div>
             <Link
-              href="/app/calendar"
+              href="/app/sessions?view=calendar"
               className="ui-button"
               data-variant="primary"
               data-size="sm"
@@ -102,56 +80,29 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
             </Link>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          <div className="app-list-stack">
             {sessions.map((session) => {
               const startsAtDate = new Date(session.startsAt);
               const formattedTime = timeFormat.format(startsAtDate);
 
               return (
-                <div
-                  key={session.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "16px",
-                    padding: "16px",
-                    borderRadius: "var(--radius-md)",
-                    backgroundColor: "var(--surface-2)",
-                    border: "1px solid var(--border)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: "220px" }}>
+                <div key={session.id} className="app-list-row">
+                  <div className="app-list-row-main">
                     <span
-                      style={{
-                        width: "12px",
-                        height: "12px",
-                        borderRadius: "50%",
-                        backgroundColor: session.groupColor || "var(--primary)",
-                        flexShrink: 0,
-                      }}
+                      className="app-dot-indicator"
+                      style={{ backgroundColor: session.groupColor || "var(--primary)" }}
                       aria-hidden="true"
                     />
                     <div>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <span style={{ fontWeight: 600, color: "var(--ink)", fontSize: "0.9375rem" }}>
+                      <div className="app-card-title-row">
+                        <span className="app-list-row-title">
                           {session.groupName || session.gradeLabel || t("independentSession")}
                         </span>
                         <Badge tone={statusToneMap[session.status]}>
                           {t(`sessionStatus_${session.status}`)}
                         </Badge>
                       </div>
-                      <div
-                        style={{
-                          fontSize: "0.8125rem",
-                          color: "var(--muted)",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          marginTop: "2px",
-                        }}
-                      >
+                      <div className="app-list-row-meta">
                         <span>{formattedTime}</span>
                         {session.enrolledStudentsCount != null && session.enrolledStudentsCount > 0 ? (
                           <>
@@ -169,8 +120,7 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    {/* Attendance status badge */}
+                  <div className="app-inline-actions">
                     {session.hasAttendance ? (
                       <Badge tone="success" icon="checkCircle">
                         {t("attendanceDone")}
@@ -181,7 +131,6 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
                       </Badge>
                     ) : null}
 
-                    {/* Online meeting action if available */}
                     {session.meetingUrl ? (
                       <a
                         href={session.meetingUrl}
@@ -196,7 +145,6 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
                       </a>
                     ) : null}
 
-                    {/* Take / View Attendance button */}
                     <Link
                       href={`/app/sessions/${session.id}`}
                       className="ui-button"
@@ -207,9 +155,8 @@ export function TodayOperations({ data, locale }: TodayOperationsProps) {
                       <span>{session.hasAttendance ? t("viewAttendanceAction") : t("takeAttendanceAction")}</span>
                     </Link>
 
-                    {/* Open session details */}
                     <Link
-                      href={`/app/sessions`}
+                      href="/app/sessions"
                       className="ui-button"
                       data-variant="ghost"
                       data-size="sm"

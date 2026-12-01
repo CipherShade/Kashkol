@@ -1,5 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { Card, CardBody } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import { ReportsClient } from "@/components/reports/reports-client";
 import { requireStaffSession } from "@/modules/identity/session";
@@ -26,6 +28,8 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
   setRequestLocale(locale);
   const { scope } = await requireStaffSession();
   const t = await getTranslations("Reports");
+  const navT = await getTranslations("Nav.items");
+  const canViewPerformance = isAllowed(scope, "grades", "read");
   const availableTypes = [
     isAllowed(scope, "attendance", "read") ? "attendance" : null,
     isAllowed(scope, "students", "read") ? "enrollment" : null,
@@ -64,7 +68,24 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
   const defaultTo = defaultTerm?.endDate ?? today;
   return (
     <div className="app-page space-y-6">
-      <PageHeader title={t("title")} description={t("subtitle")} />
+      <PageHeader
+        title={t("title")}
+        description={t("subtitle")}
+        actions={
+          canViewPerformance ? (
+            <nav className="app-route-tabs" aria-label={t("title")}>
+              <Link href="/app/reports" className="app-route-tab" data-active={true}>
+                <Icon name="bar" size={14} />
+                <span>{navT("reports")}</span>
+              </Link>
+              <Link href="/app/performance" className="app-route-tab" data-active={false}>
+                <Icon name="activity" size={14} />
+                <span>{navT("performance")}</span>
+              </Link>
+            </nav>
+          ) : undefined
+        }
+      />
       <ReportsClient
         availableTypes={availableTypes}
         groups={groups.map(({ id, name, grade }) => ({ id, name, grade: grade ?? null }))}

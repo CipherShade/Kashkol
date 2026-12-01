@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { Icon } from "@/components/ui/icon";
 import { requireStaffSession } from "@/modules/identity/session";
 import { getDashboardData } from "@/modules/dashboard/service";
 import { dashboardFilterSchema } from "@/modules/dashboard/schemas";
 import { DashboardHeader } from "./_components/DashboardHeader";
+import { DashboardTabs } from "./_components/DashboardTabs";
+import { NextSessionSpotlight } from "./_components/NextSessionSpotlight";
 import { GlobalOverview } from "./_components/GlobalOverview";
 import { TodayOperations } from "./_components/TodayOperations";
 import { AttentionCenter } from "./_components/AttentionCenter";
@@ -56,41 +59,67 @@ export default async function DashboardPage({
         locale={locale}
       />
 
-      {/* Truthful headline metrics */}
-      <GlobalOverview
-        data={data.globalOverview}
-        canSeeFinancials={data.permissions.canSeeFinancials}
-      />
-
-      <div className="app-dashboard-grid">
-        <div className="app-dashboard-main">
-          <TodayOperations data={data.todayOperations} locale={locale} />
-
-          <AttentionCenter
-            students={data.attentionCenter.students}
-            alerts={data.attentionCenter.alerts}
-          />
-
-          <AcademicOverview data={data.academicOverview} />
-
-          {data.permissions.canSeeTeam ? (
-            <TeamActivity data={data.teamActivity} locale={locale} />
-          ) : null}
-        </div>
-
-        <div className="app-dashboard-side">
-          <PendingWork data={data.pendingWork} />
-
-          {data.permissions.canSeeFinancials ? (
-            <FinancialOverview
-              data={data.financialOverview}
-              currency={data.workspace.currency}
+      <DashboardTabs
+        todayContent={
+          <div className="app-page">
+            <NextSessionSpotlight
+              sessions={data.todayOperations.sessions}
+              locale={locale}
             />
-          ) : null}
 
-          <RecentActivity events={data.recentActivity} locale={locale} />
-        </div>
-      </div>
+            <div className="app-dashboard-grid">
+              <div className="app-dashboard-main">
+                <TodayOperations data={data.todayOperations} locale={locale} />
+
+                <AttentionCenter
+                  students={data.attentionCenter.students}
+                  alerts={data.attentionCenter.alerts}
+                />
+              </div>
+
+              <div className="app-dashboard-side">
+                <PendingWork data={data.pendingWork} />
+              </div>
+            </div>
+          </div>
+        }
+        analyticsContent={
+          <div className="app-page">
+            <GlobalOverview
+              data={data.globalOverview}
+              canSeeFinancials={data.permissions.canSeeFinancials}
+            />
+
+            <div className="app-dashboard-grid">
+              <div className="app-dashboard-main">
+                <AcademicOverview data={data.academicOverview} />
+
+                {data.permissions.canSeeTeam ? (
+                  <TeamActivity data={data.teamActivity} locale={locale} />
+                ) : null}
+              </div>
+
+              <div className="app-dashboard-side">
+                {data.permissions.canSeeFinancials ? (
+                  <FinancialOverview
+                    data={data.financialOverview}
+                    currency={data.workspace.currency}
+                  />
+                ) : null}
+
+                <RecentActivity events={data.recentActivity} locale={locale} />
+              </div>
+            </div>
+
+            <div className="app-inline-actions">
+              <Link href="/app/reports" className="ui-button" data-variant="secondary" data-size="sm">
+                <Icon name="bar" size={15} />
+                <span>{t("openFullReports")}</span>
+              </Link>
+            </div>
+          </div>
+        }
+      />
 
       {/* Trust & Audit Note */}
       <p className="app-inline-note">

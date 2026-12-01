@@ -53,7 +53,7 @@ export function PendingWork({ data }: PendingWorkProps) {
       count: data.forms.activeFormsCount,
       primaryHint: t("pendingFormsActiveCount", { count: data.forms.activeFormsCount }),
       secondaryHint: t("pendingFormsSubmissionsCount", { count: data.forms.recentSubmissionsCount }),
-      link: "/app/forms",
+      link: "/forms",
       linkText: t("pendingOpenForms"),
       tone: "neutral" as const,
     },
@@ -63,7 +63,7 @@ export function PendingWork({ data }: PendingWorkProps) {
     <Card labelledBy="pending-work-title" className="app-page-section">
       <CardHeader
         title={
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="app-card-title-row">
             <Icon name="clock" size={20} />
             <span>{t("pendingTitle")}</span>
           </div>
@@ -72,54 +72,33 @@ export function PendingWork({ data }: PendingWorkProps) {
         description={t("pendingSubtitle")}
       />
       <CardBody>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: "16px",
-          }}
-        >
+        <div className="app-pending-grid">
           {cards.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                padding: "16px",
-                borderRadius: "var(--radius-md)",
-                backgroundColor: "var(--surface-2)",
-                border: "1px solid var(--border)",
-              }}
-            >
+            <div key={item.id} className="app-pending-card">
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 600, color: "var(--ink)" }}>
+                <div className="app-mobile-card-head">
+                  <span className="app-card-title-row app-list-row-title">
                     <Icon name={item.icon} size={16} />
                     <span>{item.title}</span>
                   </span>
                   <Badge tone={item.tone}>{item.count}</Badge>
                 </div>
-                <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "3px" }}>
-                  <span style={{ fontSize: "0.875rem", fontWeight: 500, color: "var(--ink)" }}>
-                    {item.primaryHint}
-                  </span>
-                  <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
-                    {item.secondaryHint}
-                  </span>
+                <div className="app-list-row-meta">
+                  <span>{item.primaryHint}</span>
+                  <span>•</span>
+                  <span>{item.secondaryHint}</span>
                 </div>
               </div>
 
-              <div style={{ marginTop: "16px", borderTop: "1px solid var(--border)", paddingTop: "12px" }}>
+              <div className="app-pending-card-foot">
                 <Link
                   href={item.link}
                   className="ui-button"
                   data-variant="ghost"
                   data-size="sm"
-                  style={{ width: "100%", justifyContent: "center" }}
                 >
                   <span>{item.linkText}</span>
-                  <Icon name="arrowRight" size={13} />
+                  <Icon name="arrowRight" size={14} directional />
                 </Link>
               </div>
             </div>

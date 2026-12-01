@@ -40,7 +40,7 @@ export function AttentionCenter({ students, alerts }: AttentionCenterProps) {
     <Card labelledBy="attention-center-title" className="app-page-section">
       <CardHeader
         title={
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div className="app-card-title-row">
             <Icon name="alert" size={20} />
             <span>{t("attentionTitle")}</span>
             {students.length > 0 ? (
@@ -53,7 +53,7 @@ export function AttentionCenter({ students, alerts }: AttentionCenterProps) {
         titleId="attention-center-title"
         description={t("attentionSubtitle")}
         actions={
-          <div style={{ display: "flex", gap: "4px" }}>
+          <div className="app-inline-actions">
             {categories.map((cat) => (
               <button
                 key={cat.key}
@@ -70,55 +70,17 @@ export function AttentionCenter({ students, alerts }: AttentionCenterProps) {
         }
       />
       <CardBody>
-        {/* Compact Alerts Section */}
         {alerts.length > 0 && (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-              gap: "12px",
-              marginBottom: "20px",
-            }}
-          >
+          <div className="app-alert-grid">
             {alerts.map((alert) => (
-              <div
-                key={alert.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "12px 16px",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--border)",
-                  backgroundColor:
-                    alert.tone === "danger"
-                      ? "var(--danger-tint, #fcebeb)"
-                      : alert.tone === "warn"
-                        ? "var(--warn-tint, #fbf2de)"
-                        : "var(--surface-2)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <span
-                    style={{
-                      display: "inline-flex",
-                      color:
-                        alert.tone === "danger"
-                          ? "var(--danger, #dc5a5a)"
-                          : alert.tone === "warn"
-                            ? "var(--warn, #d4932f)"
-                            : "var(--primary)",
-                    }}
-                  >
+              <div key={alert.id} className="app-alert-card" data-tone={alert.tone}>
+                <div className="app-list-row-main">
+                  <span className="app-alert-card-icon">
                     <Icon name={alert.tone === "danger" ? "alert" : "info"} size={18} />
                   </span>
                   <div>
-                    <span style={{ fontWeight: 600, fontSize: "0.875rem", color: "var(--ink)" }}>
-                      {alert.title}
-                    </span>
-                    <p style={{ margin: "2px 0 0", fontSize: "0.8125rem", color: "var(--muted)" }}>
-                      {alert.message}
-                    </p>
+                    <span className="app-list-row-title">{alert.title}</span>
+                    <p className="app-list-row-meta">{alert.message}</p>
                   </div>
                 </div>
                 {alert.link ? (
@@ -127,7 +89,6 @@ export function AttentionCenter({ students, alerts }: AttentionCenterProps) {
                     className="ui-button"
                     data-variant="ghost"
                     data-size="sm"
-                    style={{ flexShrink: 0 }}
                   >
                     <span>{t("viewAction")}</span>
                   </Link>
@@ -137,60 +98,33 @@ export function AttentionCenter({ students, alerts }: AttentionCenterProps) {
           </div>
         )}
 
-        {/* Attention Students List */}
         {filteredStudents.length === 0 ? (
-          <div
-            style={{
-              padding: "32px 16px",
-              textAlign: "center",
-              color: "var(--muted)",
-              fontSize: "0.875rem",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "8px",
-            }}
-          >
-            <span style={{ color: "var(--success)" }}>
+          <div className="app-empty-panel">
+            <span className="app-empty-icon" data-tone="success">
               <Icon name="checkCircle" size={24} />
             </span>
-            <p style={{ margin: 0, fontWeight: 500 }}>{t("attentionEmptyMessage")}</p>
+            <p className="app-empty-title">{t("attentionEmptyMessage")}</p>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div className="app-list-stack">
             {filteredStudents.map((item) => (
-              <div
-                key={`${item.studentId}-${item.category}`}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: "12px",
-                  padding: "12px 16px",
-                  borderRadius: "var(--radius-sm)",
-                  backgroundColor: "var(--surface)",
-                  border: "1px solid var(--border)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: "200px" }}>
+              <div key={`${item.studentId}-${item.category}`} className="app-list-row">
+                <div className="app-list-row-main">
                   <Avatar name={item.studentName} size="sm" />
                   <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontWeight: 600, color: "var(--ink)", fontSize: "0.9375rem" }}>
-                        {item.studentName}
-                      </span>
+                    <div className="app-card-title-row">
+                      <span className="app-list-row-title">{item.studentName}</span>
                       <Badge tone={item.severity === "danger" ? "danger" : "warn"}>
                         {item.supportingInfo}
                       </Badge>
                     </div>
-                    <div style={{ fontSize: "0.8125rem", color: "var(--muted)", marginTop: "2px" }}>
+                    <div className="app-list-row-meta">
                       <span>{item.groupName}</span>
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <div className="app-inline-actions">
                   <Badge tone="neutral" icon={categoryIconMap[item.category]}>
                     {t(`attentionCategory_${item.category}`)}
                   </Badge>
