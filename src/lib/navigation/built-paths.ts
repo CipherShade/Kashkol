@@ -13,6 +13,7 @@ export const BUILT_APP_PATHS = [
   "/app/students",
   "/app/groups",
   "/app/sessions",
+  "/app/calendar",
   "/app/homework",
   "/app/assessments",
   "/app/payments",
@@ -37,6 +38,7 @@ const BUILT_DETAIL_ROOTS = [
 
 const BUILT_NESTED_DETAIL_SUFFIXES = [
   { root: "/app/students", suffix: "/progress" },
+  { root: "/app/students", suffix: "/portal-preview" },
 ] as const;
 
 export function stripLocale(pathname: string): string {

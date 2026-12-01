@@ -15,6 +15,8 @@ describe("production app-path guard", () => {
     expect(isBuiltAppPath("/en/app/settings/")).toBe(true);
     expect(isBuiltAppPath("/ar/app/account?tab=1")).toBe(true);
     expect(isBuiltAppPath("/en/app/students")).toBe(true);
+    expect(isBuiltAppPath("/ar/app/calendar")).toBe(true);
+    expect(isBuiltAppPath("/en/app/students/student-1/portal-preview")).toBe(true);
     expect(isBuiltAppPath("/ar/app/groups")).toBe(true);
     expect(isBuiltAppPath("/en/app/billing")).toBe(true);
     expect(isBuiltAppPath("/en/app/performance")).toBe(true);
@@ -69,6 +71,7 @@ describe("production app-path guard", () => {
       "/app/students",
       "/app/groups",
       "/app/sessions",
+      "/app/calendar",
       "/app/homework",
       "/app/assessments",
       "/app/payments",
