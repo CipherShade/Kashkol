@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CardBody } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -89,14 +89,17 @@ export function CalendarView() {
       <div className="flex items-center justify-between mb-4 gap-3">
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => setOffset((o) => o - 1)} aria-label={t("previousWeek")}>
-            <Icon name="chevron-right" size={16} className={locale === "ar" ? "rotate-180" : ""} />
+            <Icon name="chevronLeft" size={16} directional />
           </Button>
           <span className="text-sm font-medium whitespace-nowrap">
             {from.toLocaleDateString(locale === "ar" ? "ar-EG" : "en-US", { month: "short", day: "numeric" })} —{" "}
             {to.toLocaleDateString(locale === "ar" ? "ar-EG" : "en-US", { month: "short", day: "numeric", year: "numeric" })}
           </span>
           <Button type="button" variant="outline" size="sm" onClick={() => setOffset((o) => o + 1)} aria-label={t("nextWeek")}>
-            <Icon name="chevron-left" size={16} className={locale === "ar" ? "rotate-180" : ""} />
+            <Icon name="chevronRight" size={16} directional />
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setOffset(0)} disabled={offset === 0}>
+            {t("today")}
           </Button>
         </div>
       </div>

@@ -2026,6 +2026,7 @@
     "oneOff": "One-off session",
     "generateSessions": "Generate sessions",
     "weekView": "Week view",
+    "dayView": "Day view",
     "agendaView": "Agenda",
     "monthView": "Month",
     "previousWeek": "Previous week",

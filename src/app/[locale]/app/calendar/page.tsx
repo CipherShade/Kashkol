@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireStaffSession } from "@/modules/identity/session";
 import { isAllowed } from "@/modules/tenancy/types";
 
-import { FullCalendarWrapper } from "@/components/calendar/full-calendar-wrapper";
+import { CalendarView } from "@/components/calendar/calendar-view";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export default async function CalendarPage({ params }: { params: Promise<{ local
   return (
     <main className="p-4 md:p-6" dir={locale === "ar" ? "rtl" : "ltr"}>
       <PageHeader title={t("calendarTitle")} description={t("calendarDescription")} />
-      <FullCalendarWrapper />
+      <CalendarView />
     </main>
   );
 }
