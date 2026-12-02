@@ -1,7 +1,7 @@
 # ADR-0030 — Google / Facebook social sign-in with explicit-only account linking
 
 **Date:** 2026-11-15
-**Status:** Accepted (approved 2026-11-15; implementation not live-verified; security-audited 2026-11-16)
+**Status:** Accepted (approved 2026-11-15; Google live-verified in Railway production 2026-11-29; Facebook not configured; security-audited 2026-11-16)
 **Related:** `F-P0-02` (adjacent — no requirement flow covers social sign-in; requested by the product owner), `NF-1`, `NF-8`, `NF-11`, `NF-12`, `ADR-0003`, `ADR-0006`
 
 ---
@@ -28,9 +28,10 @@ design errs on the side of explicit, teacher-visible acts only.
 - Two providers: **Google** and **Facebook**. No other provider, no generic OAuth2 endpoint.
 - No new dependency. Both providers are served by the pinned `better-auth@1.7.12` social-providers
   API. Email/password is unchanged.
-- No credentials exist in this environment and none were invented. A provider is offered **only
-  when both** of its variables are set (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`, or the
-  `FACEBOOK_*` pair). An empty value is rejected at startup rather than treated as "off".
+- Credentials are supplied only through deployment secrets and are never committed or invented. A
+  provider is offered **only when both** of its variables are set (`GOOGLE_CLIENT_ID` +
+  `GOOGLE_CLIENT_SECRET`, or the `FACEBOOK_*` pair). An empty value is rejected at startup rather
+  than treated as "off".
 - If a provider is not configured, the sign-in/sign-up button is not rendered and the server
   action refuses the provider. There is no simulated button, no disabled-but-clickable control
   (`NF-11`), and no claim that social sign-in works before it is exercised (`NF-1`).
@@ -181,6 +182,8 @@ what the UI shows (`NF-8`).
       parsing, schema validation).
 - [x] `docs/ENVIRONMENT.md` §"Social providers" (callback URLs, setup), `.env.example` stubs,
       `docs/DATA_MODEL.md` (unique indexes, migration sequence), `docs/STATUS.md` §5.21.
-- [ ] Create real Google/Facebook apps, set credentials, and exercise the full flow (sign-in,
-      sign-up, link, unlink) against live providers — **blocked on credentials; nothing is claimed
-      until this is done.**
+- [x] Google: real app credentials configured in Railway production, callback registered, and a real
+      sign-in confirmed by the product owner on 2026-11-29. No code, dependency, route, or schema
+      change was needed; first-time accounts still complete the required phone (`ADR-0052`).
+- [ ] Facebook: real app credentials and the full flow (sign-in, sign-up, link, unlink) against the
+      live provider — **not configured; nothing is claimed until this is done.**

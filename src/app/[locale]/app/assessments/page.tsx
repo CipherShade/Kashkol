@@ -67,12 +67,14 @@ export default async function AssessmentsPage({ params }: { params: Promise<{ lo
           maxAttempts: exam.maxAttempts,
           maxScore: exam.maxScore,
           questionCount: exam.questionCount,
+          shareToken: exam.shareToken,
+          shareUrl: exam.shareUrl,
           attemptsSummary: {
             totalAttempts: exam.summary.totalAttempts,
             submittedCount: exam.summary.submittedCount,
             gradedCount: exam.summary.gradedCount,
           },
-          assignedStudents: exam.assignedStudents.map((s) => {
+          assignedStudents: exam.assignedStudents.map((s: { id: string; name: string }) => {
             const [firstName = s.name, ...rest] = s.name.split(" ");
             return { id: s.id, firstName, lastName: rest.join(" ") };
           }),

@@ -425,23 +425,6 @@ const mockTx = {
     }),
     create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
       const now = new Date();
-      const studentAssignments =
-        (data.studentAssignments as { createMany?: { data?: Array<{ studentId: string }> } })
-          ?.createMany?.data ?? [];
-      const rawQuestions =
-        (data.questions as { create?: Array<Record<string, unknown>> })?.create ?? [];
-      const questions: MockQuestionRecord[] = rawQuestions.map((q, idx) => ({
-        id: `00000000-0000-4000-8000-00000000020${idx + 1}`,
-        workspaceId: String(data.workspaceId),
-        orderIndex: Number(q.orderIndex),
-        questionType: q.questionType as MockQuestionRecord["questionType"],
-        prompt: String(q.prompt),
-        optionsJson: q.optionsJson,
-        correctAnswerJson: q.correctAnswerJson,
-        explanation: (q.explanation as string | null) ?? null,
-        points: Number(q.points),
-        autoGradable: Boolean(q.autoGradable),
-      }));
       const exam: MockExamRecord = {
         id: String(data.id),
         workspaceId: String(data.workspaceId),
@@ -464,8 +447,8 @@ const mockTx = {
         createdByUserId: String(data.createdByUserId),
         createdAt: now,
         updatedAt: now,
-        studentIds: studentAssignments.map((s) => s.studentId),
-        questions,
+        studentIds: [],
+        questions: [],
       };
       state.exams.set(exam.id, exam);
       return exam;
@@ -489,6 +472,65 @@ const mockTx = {
           exam.resultVisibility = data.resultVisibility as MockExamRecord["resultVisibility"];
         exam.updatedAt = new Date();
         return exam;
+      },
+    ),
+  },
+  onlineExamStudentAssignment: {
+    createMany: vi.fn(
+      async ({
+        data,
+      }: {
+        data: Array<{ workspaceId: string; examId: string; studentId: string }>;
+      }) => {
+        for (const assignment of data) {
+          const exam = state.exams.get(assignment.examId);
+          if (!exam || exam.workspaceId !== assignment.workspaceId) {
+            throw new Error("Exam not found");
+          }
+          exam.studentIds.push(assignment.studentId);
+        }
+        return { count: data.length };
+      },
+    ),
+  },
+  onlineExamQuestion: {
+    createMany: vi.fn(
+      async ({
+        data,
+      }: {
+        data: Array<{
+          id: string;
+          workspaceId: string;
+          examId: string;
+          orderIndex: number;
+          questionType: MockQuestionRecord["questionType"];
+          prompt: string;
+          optionsJson: unknown;
+          correctAnswerJson: unknown;
+          explanation: string | null;
+          points: number;
+          autoGradable: boolean;
+        }>;
+      }) => {
+        for (const question of data) {
+          const exam = state.exams.get(question.examId);
+          if (!exam || exam.workspaceId !== question.workspaceId) {
+            throw new Error("Exam not found");
+          }
+          exam.questions.push({
+            id: question.id,
+            workspaceId: question.workspaceId,
+            orderIndex: question.orderIndex,
+            questionType: question.questionType,
+            prompt: question.prompt,
+            optionsJson: question.optionsJson,
+            correctAnswerJson: question.correctAnswerJson,
+            explanation: question.explanation,
+            points: question.points,
+            autoGradable: question.autoGradable,
+          });
+        }
+        return { count: data.length };
       },
     ),
   },

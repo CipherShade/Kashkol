@@ -1,9 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
-import { withScope } from "@/lib/db/scope";
+import { withPublicExamScope, withScope } from "@/lib/db/scope";
 import type { Scope } from "@/modules/tenancy/types";
 import type { ExamsQuery } from "./schemas";
 
-const examSummarySelect = {
+export const examSummarySelect = {
   id: true,
   workspaceId: true,
   groupId: true,
@@ -22,6 +22,9 @@ const examSummarySelect = {
   maxScore: true,
   publishedAt: true,
   closedAt: true,
+  // Added by DB agent; cast keeps module compilable before Prisma client regeneration.
+  shareTokenHash: true,
+  shareTokenCreatedAt: true,
   createdByUserId: true,
   createdAt: true,
   updatedAt: true,
@@ -262,4 +265,134 @@ export async function findStudentAssignedExamTx(
   }
 
   return exam;
+}
+
+export async function findPublicExamByShareTokenHash(hash: string) {
+  return withPublicExamScope(hash, async (tx) =>
+    tx.onlineExam.findFirst({
+      where: {
+        shareTokenHash: hash,
+        status: "published",
+      },
+      select: {
+        id: true,
+        workspaceId: true,
+        title: true,
+        description: true,
+        instructions: true,
+        availableFrom: true,
+        availableUntil: true,
+        durationMinutes: true,
+        maxAttempts: true,
+        resultVisibility: true,
+        maxScore: true,
+        questions: {
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            orderIndex: true,
+            questionType: true,
+            prompt: true,
+            optionsJson: true,
+            points: true,
+            autoGradable: true,
+          },
+        },
+      },
+    }),
+  );
+}
+
+export async function findPublicExamRosterStudentTx(
+  tx: Prisma.TransactionClient,
+  input: { workspaceId: string; examId: string; phoneE164: string },
+) {
+  const exam = await tx.onlineExam.findFirst({
+    where: {
+      id: input.examId,
+      workspaceId: input.workspaceId,
+      status: "published",
+    },
+    select: {
+      id: true,
+      groupId: true,
+      assignmentScope: true,
+    },
+  });
+  if (!exam) return [];
+
+  if (exam.assignmentScope === "selected_students") {
+    return tx.onlineExamStudentAssignment.findMany({
+      where: {
+        workspaceId: input.workspaceId,
+        examId: input.examId,
+        student: {
+          archivedAt: null,
+          phoneE164: input.phoneE164,
+        },
+      },
+      select: {
+        student: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            phoneE164: true,
+          },
+        },
+      },
+      orderBy: { student: { lastName: "asc" } },
+    }).then((rows) => rows.map((r) => r.student));
+  }
+
+  return tx.student.findMany({
+    where: {
+      workspaceId: input.workspaceId,
+      archivedAt: null,
+      phoneE164: input.phoneE164,
+      enrollments: {
+        some: {
+          workspaceId: input.workspaceId,
+          groupId: exam.groupId,
+          leftAt: null,
+        },
+      },
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      phoneE164: true,
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+}
+
+export async function findPublicAttemptTx(
+  tx: Prisma.TransactionClient,
+  input: { workspaceId: string; examId: string; attemptId: string; studentId: string },
+) {
+  return tx.onlineExamAttempt.findFirst({
+    where: {
+      id: input.attemptId,
+      workspaceId: input.workspaceId,
+      examId: input.examId,
+      studentId: input.studentId,
+    },
+    include: {
+      exam: {
+        include: {
+          questions: { orderBy: { orderIndex: "asc" } },
+        },
+      },
+      responses: true,
+      student: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+        },
+      },
+    },
+  });
 }

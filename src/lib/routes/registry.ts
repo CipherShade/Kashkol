@@ -959,6 +959,46 @@ export const ROUTES: RouteEntry[] = [
       "Manually grade or correct an online exam attempt with required audit reason on corrections.",
   },
   {
+    path: "/api/exams/public/[token]",
+    methods: ["GET"],
+    access: "public",
+    tenantScoped: false,
+    description:
+      "Read the published online exam behind a signed share link. The workspace is derived from the token inside a public scoped transaction; questions exclude correct answers and the response never lists the roster.",
+  },
+  {
+    path: "/api/exams/public/identify",
+    methods: ["POST"],
+    access: "public",
+    tenantScoped: false,
+    description:
+      "Identify an exam taker by the E.164 phone on the exam roster. Phone identification is not authentication: no account, password, or OTP exists, and an unknown phone receives the same neutral not-available error. The workspace is derived from the signed share token.",
+  },
+  {
+    path: "/api/exams/public/responses",
+    methods: ["PUT"],
+    access: "public",
+    tenantScoped: false,
+    description:
+      "Save draft answers for the current public attempt using the deadline-scoped attempt access token; the workspace is derived from the signed share token and the write runs inside the ordinary tenant-scoped transaction.",
+  },
+  {
+    path: "/api/exams/public/submit",
+    methods: ["POST"],
+    access: "public",
+    tenantScoped: false,
+    description:
+      "Submit the phone-identified public attempt idempotently, auto-grade objective questions, and flag manual grading where required.",
+  },
+  {
+    path: "/api/exams/public/status",
+    methods: ["GET"],
+    access: "public",
+    tenantScoped: false,
+    description:
+      "Read one public attempt's status and released results using the deadline-scoped attempt access token; no roster, answer key, or other student data is returned.",
+  },
+  {
     path: "/api/portal/student/exams",
     methods: ["GET"],
     access: "session",

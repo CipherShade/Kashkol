@@ -247,6 +247,26 @@ through the same attendance authorization rules as manual marking: an assistant 
 
 ---
 
+### 3.6 Public exam link (`F-P3-01`)
+
+A published online exam may be shared as a signed link. This is a **narrow capability**, not a student
+account and not an unauthenticated tenant session.
+
+| Aspect | Control |
+|---|---|
+| Share token | HMAC-SHA256 over `{ version, workspaceId, examId, issuedAt }` using the server secret. The database stores only the SHA-256 hash (`online_exam.share_token_hash`) plus the issue time; the raw token is never persisted or logged. |
+| Public read scope | Rendering the exam runs inside `withPublicExamScope(tokenHash)`, which sets the transaction-local `app.public_exam_share_token_hash` GUC. Only the matching `published` exam and its question rows are exposed. With no GUC the policies match zero rows (closed by default). |
+| Question payload | The public payload contains prompt, options, points, and auto-gradable metadata only. `correctAnswerJson` and `explanation` never leave the server. |
+| Identity | The student enters a phone number. The server normalises it to E.164 and matches exactly one non-archived student on this exam's roster (group enrollment or explicit assignment) inside the signed workspace scope. This is **roster matching, not authentication**: it creates no account, password, session, or OTP. |
+| Neutral errors | Invalid, unassigned, ambiguous, cross-workspace, closed, and out-of-window cases return the same `404` body (`errors.examNotAvailable`). The response never confirms that a phone, student, exam, or workspace exists. |
+| Attempt access | A separate HMAC token binds `workspaceId`, `examId`, `studentId`, `attemptId`, and an explicit expiry covering the attempt deadline plus submission grace (and the result-check window after submission). It is not stored. |
+| Writes | Attempt creation, response saving, submission, and status reads run under the ordinary workspace scope derived from the **signed** share token, so tenant RLS still applies. No public insert/update policy is granted on attempts, responses, students, or enrollments. |
+| Duplicate submissions | Submission is a conditional transition from `in_progress`; a retry returns the existing attempt instead of creating a second one. |
+| Audit and PII | `exam.attempt_started` and `exam.attempt_submitted` record `studentId`, attempt number, and scores only. Phone numbers and answer content are never written to audit diffs or logs; the IP is stored as a keyed hash. |
+| Rate limits | Public exam view, identify, save, submit, and status routes are rate-limited per client IP and token/key. |
+
+---
+
 ## 4. Authorisation and tenancy
 
 The mechanisms are specified in `ARCHITECTURE.md` §8–§9 and `DATA_MODEL.md` §6. This section states
@@ -310,7 +330,7 @@ name is never used as a filesystem path.
 | Upload path | A multipart upload goes through an authorised route; the browser does not receive storage credentials. | Hardening |
 | Visibility | Generic teacher files have exactly three visibility scopes: teacher-only, selected groups, and selected students. Internal scopes (`form_upload`, `homework_submission`, `billing_evidence`) are excluded from generic file access. Portal access requires a live explicit parent/student grant and an assigned target. | `F-P1-11` |
 | Retention | Delete revokes metadata access transactionally and removes the private object; bucket lifecycle rules are the backstop. | `F-P0-08` AC-5 |
-| Sharing | No public share links. | `OQ-12` default (a) |
+| Sharing | No public **file** share links. The `F-P3-01` exam link is a separate signed capability scoped to one published exam; it exposes no file, answer key, or roster. | `OQ-12` default (a); `F-P3-01` |
 | Billing evidence scope | `billing_evidence` is a distinct file scope stored through the existing file-storage adapter, excluded from generic file access and listed. Only an active platform administrator can request evidence for a specific submission, inside that workspace's scoped transaction; the app route streams the bytes and issues no bearer URL. The view audit event is appended only after the read succeeds. Scanned evidence is review material, never proof of a transfer. | `ADR-0045`, `ADR-0047`, `ADR-0048`, `ADR-0050` |
 
 ---

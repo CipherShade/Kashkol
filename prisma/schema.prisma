@@ -2463,6 +2463,8 @@ model OnlineExam {
   maxScore           Decimal                    @default(0) @map("max_score") @db.Decimal(6, 2)
   publishedAt        DateTime?                  @map("published_at") @db.Timestamptz(6)
   closedAt           DateTime?                  @map("closed_at") @db.Timestamptz(6)
+  shareTokenHash     String?                    @unique @map("share_token_hash")
+  shareTokenCreatedAt DateTime?                 @map("share_token_created_at") @db.Timestamptz(6)
   createdByUserId    String                     @map("created_by_user_id")
   createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)

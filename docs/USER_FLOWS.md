@@ -952,16 +952,22 @@ homework history
 **Actor:** Teacher · **Tier:** P3 · **Preconditions:** a group exists
 
 1. Teacher opens **Online Exams** and taps **"Create exam"**.
-2. Teacher sets: title, target group, duration (minutes), open/close window, and whether the score is
-   shown immediately after submission.
+2. Teacher sets: title, target group (or selected students), duration (minutes), open/close window,
+   attempt limit, and result visibility (`after_manual_publish` | `immediate_after_submit` |
+   `after_window_close`).
 3. Teacher adds questions. Each question has a type, text, and points:
    - **Multiple choice** → options + the correct option.
    - **True/False** → auto-generated True/False options.
+   - **Short answer** → normalized Arabic/English text with an accepted answer.
    - **Essay (manual)** → free text; marked for manual grading.
 4. **[WRITE]** The exam is created in `draft`. Audit: `exam.created`.
-5. Teacher taps **Publish** → the exam becomes `open` and a share code/link is generated.
-   **[WRITE]** Audit: `exam.published`.
-6. Teacher copies the link and shares it (e.g. on WhatsApp).
+5. Teacher taps **Publish** → the exam becomes `published` and a signed share link is generated.
+   Only the SHA-256 hash of the link is stored; the plaintext link is returned to the teacher and can
+   be reconstructed on later views. **[WRITE]** Audit: `exam.published`.
+6. Teacher copies the link and shares it (e.g. on WhatsApp). Copying a link is not delivery: the
+   product never claims the message was sent.
+7. The teacher can later **close** the exam or **publish results**. A closed exam accepts no new
+   attempts; publishing results makes released grades visible to phone-identified students.
 
 **Error / edge cases**
 
@@ -972,6 +978,7 @@ homework history
 | Options left blank | Blank options are stripped on save. |
 | Duration below the minimum | Clamped/rejected with a message. |
 | Publishing with the open window in the past | Rejected. |
+| Publishing twice | The existing share link is preserved; the same signed token is returned. |
 | Exam edited after attempts exist | Editing questions after publishing is blocked; the teacher must clone the exam instead. |
 
 **AC:** F-P3-01
@@ -980,21 +987,25 @@ homework history
 
 ## F24 — Take an online exam
 
-**Actor:** Student · **Tier:** P3 · **Preconditions:** the exam is `open`; the student is on the roster
+**Actor:** Student · **Tier:** P3 · **Preconditions:** the exam is `published` and inside its window; the
+student is on the exam roster
 
 1. Student opens the share link and is asked for their phone number (the prototype's flow, retained).
-2. **[BOUNDARY]** The server matches the phone to a student **on the exam's roster** and, if matched,
-   creates a short-lived attempt session. A non-matching phone gets a neutral message: **"This exam is
-   not available for you."** — it does not confirm whether the person is a student.
+   No student account, password, login session, or OTP is created.
+2. **[BOUNDARY]** The server matches the phone to exactly one student **on the exam's roster** and, if
+   matched, creates a short-lived attempt access token. A non-matching, ambiguous, malformed, or
+   cross-workspace phone gets the same neutral message: **"This exam is not available for you."** —
+   it does not confirm whether the person, phone, or exam exists.
 3. Student answers the questions. The screen shows the exam title, the student's name, the duration,
-   question numbers, and points per question.
+   question numbers, and points per question. Answers are saved on blur or with the **Save** action.
 4. The student taps **Submit**. **[WRITE]** The attempt is stored with the answers and
-   `submitted_at`. Audit: `exam.attempt_submitted`.
+   `submitted_at`. Audit: `exam.attempt_submitted`, with a hashed IP and no answer content.
 5. Objective questions are auto-scored. If any essay question exists, the attempt is flagged
-   `manual_pending` and the student is told **"Essay questions need manual grading"** — the automatic
+   `manual_pending` and the student is told that manual questions are still pending — the automatic
    score is not presented as final.
-6. If the exam shows the score after submission, the auto score is displayed; otherwise only the
-   submission confirmation is shown.
+6. If results are released (`immediate_after_submit`, after window close, or after the teacher
+   publishes results), the released score is shown; otherwise only the submission confirmation is
+   shown. A **Check status** action can refresh the visible result without a new phone lookup.
 7. The teacher sees the attempt in the **Results** view with a **Manual grade** column for essay
    questions. **[WRITE]** Audit: `exam.manually_graded`.
 
@@ -1004,9 +1015,11 @@ homework history
 |---|---|
 | Exam closed before submission | The attempt is refused; the student sees "This exam is not open right now." |
 | Second attempt | Refused by default; allowed only if the teacher enabled re-attempts. |
-| Time limit exceeded | The attempt auto-submits at the deadline with whatever is answered; the UI warns at 5 minutes remaining. |
-| Network drop mid-exam | Answers are kept locally until the connection returns and are then submitted; the deadline still applies. |
-| Same phone for two students | Rejected as ambiguous; the teacher resolves it by issuing a different link. |
+| Duplicate submit / retry | The second request returns the existing submission; no second attempt is created. |
+| Time limit exceeded | The attempt expires; a late submit is refused and the student sees the deadline message. Answers saved before the deadline remain on the attempt. |
+| Network drop mid-exam | Saved answers are restored on the next phone lookup; the deadline still applies. |
+| Same phone for two students | Rejected as ambiguous; the teacher corrects the duplicate phone on the student roster, then the existing link can be used. |
+| Access token expires | The token lifetime covers the attempt deadline plus submission grace. After a submitted attempt, it remains usable to poll released results. |
 
 **AC:** F-P3-01
 

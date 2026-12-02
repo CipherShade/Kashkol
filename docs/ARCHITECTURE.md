@@ -779,7 +779,7 @@ flowchart LR
 | FS-5 | Accepted types: PDF, PNG, JPG, DOCX, XLSX, PPTX. Max 25 MB. Enforced server-side; the client check is advisory. | `A-09`, `F-P1-11` AC-2 |
 | FS-6 | Visibility has exactly three scopes: `personal`, `group`, `student`. `personal` is never visible to a parent, a student, or an assistant without the `files` permission. | `D-15`, `F-P1-11` AC-7 |
 | FS-7 | Deleting a file removes the object within a bounded window, verified by the `storage.reconcile` job. | `F-P0-08` AC-5 |
-| FS-8 | No public share links. | `OQ-12` default (a) |
+| FS-8 | No public file share links. The `F-P3-01` exam link is not a file link: it exposes only one published exam and its public question payload, never a stored file or answer key. | `OQ-12` default (a); `F-P3-01` |
 
 ---
 

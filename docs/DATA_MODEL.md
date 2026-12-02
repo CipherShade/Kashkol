@@ -808,8 +808,8 @@ nullable. The checklist is server-side so it survives devices (`F1` step 7).
 | Table | Purpose |
 |---|---|
 | `video_lesson`, `video_group_access`, `video_student_access` | **Implemented (`F-P3-02`)** — Provider (`cloudflare_stream` / `fake`), `external_asset_id`, title, description, subject/topic, `publication_status` (`draft` / `published` / `archived`), `asset_status` (`pending_upload` / `processing` / `ready` / `failed`), `duration_seconds`, `size_bytes`, `playback_count`, `estimated_bandwidth_bytes`, and composite tenant-scoped group/student access joins under forced RLS |
-| `online_exam`, `online_exam_student_assignment`, `online_exam_question` | **Implemented (`F-P3-01`, extended by `F-P3-10`)** — Online exam & quiz authoring (`draft` → `published` → `closed` → `archived`), availability window (`available_from`, `available_until`, `duration_minutes`), `max_attempts`, `result_visibility` (`after_manual_publish` / `immediate_after_submit` / `after_window_close`), linked `assessment_id` for gradebook synchronization, and structured questions (`mcq_single`, `true_false`, `short_answer`, `essay`) with an optional real-question `topic` label, under forced RLS |
-| `online_exam_attempt`, `online_exam_response` | **Implemented (`F-P3-01`)** — Authenticated student attempts (`in_progress` → `submitted` → `graded`, or `in_progress` → `expired` when the deadline passes without submission; expired attempts still count toward `max_attempts`), `auto_score`, `manual_score`, `total_score`, per-question answers, deterministic evaluation, and teacher feedback under forced RLS |
+| `online_exam`, `online_exam_student_assignment`, `online_exam_question` | **Implemented (`F-P3-01`, extended by `F-P3-10`)** — Online exam & quiz authoring (`draft` → `published` → `closed` → `archived`), availability window (`available_from`, `available_until`, `duration_minutes`), `max_attempts`, `result_visibility` (`after_manual_publish` / `immediate_after_submit` / `after_window_close`), signed share-link metadata (`share_token_hash` unique where not null, `share_token_created_at`; the raw token is never stored), linked `assessment_id` for gradebook synchronization, and structured questions (`mcq_single`, `true_false`, `short_answer`, `essay`) with an optional real-question `topic` label, under forced RLS |
+| `online_exam_attempt`, `online_exam_response` | **Implemented (`F-P3-01`)** — Student attempts from either the authenticated portal or the phone-identified public share link (`in_progress` → `submitted` → `graded`, or `in_progress` → `expired` when the deadline passes without submission; expired attempts still count toward `max_attempts`), `auto_score`, `manual_score`, `total_score`, per-question answers, deterministic evaluation, and teacher feedback under forced RLS |
 | `break_glass_grant` | Reserved — Ticket reference, reason, actor, expiry (default 1 h) |
 | `platform_admin`, `platform_audit_event` | Reserved — Platform operators and their own log |
 | `billing_config`, `billing_config_idempotency`, `workspace_billing_state`, `billing_exemption`, `billing_usage_snapshot`, `billing_usage_student`, `billing_ledger_entry`, `billing_invoice`, `billing_invoice_line_item`, `billing_invoice_credit`, `billing_payment_submission`, `billing_review_event`, `billing_reference_fingerprint`, `billing_reference_event` | **Implemented (`F-P3-04`, `ADR-0045`, `ADR-0047`, `ADR-0048`, `ADR-0049`)** — usage-based platform billing in migrations `20261127010000_usage_based_platform_billing`, `20261127020000_billing_idempotency_and_review_state`, `20261128010000_billing_remediation`, `20261128020000_billing_exemption_revocation_and_review_state`, `20261128030000_billing_evidence_file_scope_check`, and `20261128040000_billing_second_audit_followup`; see §5.12. The reserved webhook-driven `subscription` table is superseded and retired. |
@@ -905,6 +905,19 @@ SELECT set_config('app.workspace_id', $1, true);   -- true => transaction-local
 
 Because the setting is transaction-local, a pooled connection cannot carry one tenant's scope into
 another request.
+
+**Public exam scope (`F-P3-01`).** Rendering a shared exam before any workspace session exists uses a
+separate transaction-local GUC:
+
+```sql
+SELECT set_config('app.public_exam_share_token_hash', $1, true);
+```
+
+`$1` is the SHA-256 hash of the HMAC-signed share token. The public policies expose only the matching
+`published` `online_exam` row and its `online_exam_question` rows; unset or unmatched values match zero
+rows. Phone matching, attempt writes, and submission do **not** use this public scope — they run under
+the ordinary `app.workspace_id` scope derived from the signed token, so tenant isolation and audit
+rules remain in force.
 
 **Tenant table registry.** The registry is the explicit list of tenant tables, used by the CI check,
 the isolation-matrix generator, and the export job. It is a single module
@@ -1195,6 +1208,7 @@ consolidated form rather than one directory per row above:
 | `20261128030000_billing_evidence_file_scope_check` | Extends `file_scope_check` so `billing_evidence` files can be stored; the enum value was added earlier but the check constraint still rejected it (`ADR-0048`) |
 | `20261128040000_billing_second_audit_followup` | Adds the append-only `billing_config_idempotency` table with a unique config index and application-role grants (`ADR-0049`) |
 | `20261128050000_user_phone_required_teacher_phone` | Adds the app-owned, global `user_phone` table with an E.164 check, a deliberately non-unique phone index, a cascade FK to `user`, and application-role grants; no workspace id and no RLS (`ADR-0052`) |
+| `20261128060000_online_exam_public_share_token` | Adds `online_exam.share_token_hash` (unique where not null) and `share_token_created_at`, the `current_public_exam_share_token_hash()` helper, and SELECT-only public policies on `online_exam` and `online_exam_question` keyed by `app.public_exam_share_token_hash` (`F-P3-01`) |
 
 The current local development database tracks all migrations above. `student` and
 `subject`/`group` carry the derived search columns described in §8.

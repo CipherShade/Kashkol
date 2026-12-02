@@ -87,6 +87,8 @@ type OnlineExamSummaryItem = {
   publishedAt: string | null;
   resultsPublishedAt: string | null;
   createdAt: string;
+  shareToken?: string | null;
+  shareUrl?: string | null;
 };
 
 type OnlineExamDetailPayload = {
@@ -109,6 +111,8 @@ type OnlineExamDetailPayload = {
     publishedAt: string | null;
     resultsPublishedAt: string | null;
     assignedStudents: Student[];
+    shareToken?: string | null;
+    shareUrl?: string | null;
     questions: Array<{
       id: string;
       position: number;
@@ -209,6 +213,10 @@ export function AssessmentsClient({
   const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [linkFeedback, setLinkFeedback] = useState<{
+    examId: string;
+    tone: "copied" | "error";
+  } | null>(null);
 
   async function reload() {
     const query = selectedGroup ? `?groupId=${encodeURIComponent(selectedGroup)}` : "";
@@ -442,17 +450,50 @@ export function AssessmentsClient({
 
   async function updateOnlineExamAction(
     examId: string,
-    action: "publish" | "close" | "publish_results",
+    action: "publish" | "close" | "publish_results" | "update_window",
   ) {
     setBusy(true);
     setError(false);
     try {
-      await requestJson(`/api/exams/${examId}`, "PATCH", { action });
+      const updated = await requestJson<{
+        shareToken?: string | null;
+        shareUrl?: string | null;
+      }>(`/api/exams/${examId}`, "PATCH", { action });
       await reloadOnlineExams();
+      if (updated && (updated.shareToken || updated.shareUrl)) {
+        const shareToken = updated.shareToken ?? null;
+        const shareUrl = updated.shareUrl ?? null;
+        setOnlineExams((previous) =>
+          previous.map((exam) => (exam.id === examId ? { ...exam, shareToken, shareUrl } : exam)),
+        );
+        setExamDetail((previous) =>
+          previous && previous.id === examId ? { ...previous, shareToken, shareUrl } : previous,
+        );
+      }
     } catch {
       setError(true);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyExamLink(exam: {
+    id: string;
+    shareToken?: string | null;
+    shareUrl?: string | null;
+  }) {
+    const path = exam.shareToken
+      ? `/${locale}/exam/${exam.shareToken}`
+      : (exam.shareUrl ?? null);
+    if (!path) {
+      setLinkFeedback({ examId: exam.id, tone: "error" });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+      setLinkFeedback({ examId: exam.id, tone: "copied" });
+    } catch {
+      setLinkFeedback({ examId: exam.id, tone: "error" });
     }
   }
 
@@ -1124,6 +1165,9 @@ export function AssessmentsClient({
           <Card>
             <CardBody className="space-y-4">
               <h2 className="ui-card-title">{te("listTitle")}</h2>
+              {canWriteGrades ? (
+                <p className="text-xs text-muted">{te("shareLinkHint")}</p>
+              ) : null}
               {onlineExams.length === 0 ? (
                 <p className="text-sm text-muted">{te("empty")}</p>
               ) : (
@@ -1163,6 +1207,30 @@ export function AssessmentsClient({
                         >
                           {te("previewAction")}
                         </Button>
+                        {canWriteGrades &&
+                        exam.status === "published" &&
+                        (exam.shareToken || exam.shareUrl) ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => void copyExamLink(exam)}
+                          >
+                            {te("copyLinkAction")}
+                          </Button>
+                        ) : null}
+                        {linkFeedback?.examId === exam.id ? (
+                          <span
+                            role={linkFeedback.tone === "error" ? "alert" : "status"}
+                            className={
+                              linkFeedback.tone === "error"
+                                ? "self-center text-xs text-destructive"
+                                : "self-center text-xs text-muted"
+                            }
+                          >
+                            {linkFeedback.tone === "error" ? te("linkCopyFailed") : te("linkCopied")}
+                          </span>
+                        ) : null}
                         {canWriteGrades && exam.status === "draft" ? (
                           <Button
                             type="button"
@@ -1212,9 +1280,35 @@ export function AssessmentsClient({
                       {examDetail.groupName} · {te(`status.${examDetail.status}`)}
                     </p>
                   </div>
-                  <Button variant="secondary" onClick={() => setExamDetail(null)}>
-                    {t("close")}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canWriteGrades &&
+                    examDetail.status === "published" &&
+                    (examDetail.shareToken || examDetail.shareUrl) ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void copyExamLink(examDetail)}
+                      >
+                        {te("copyLinkAction")}
+                      </Button>
+                    ) : null}
+                    {linkFeedback?.examId === examDetail.id ? (
+                      <span
+                        role={linkFeedback.tone === "error" ? "alert" : "status"}
+                        className={
+                          linkFeedback.tone === "error"
+                            ? "text-xs text-destructive"
+                            : "text-xs text-muted"
+                        }
+                      >
+                        {linkFeedback.tone === "error" ? te("linkCopyFailed") : te("linkCopied")}
+                      </span>
+                    ) : null}
+                    <Button variant="secondary" onClick={() => setExamDetail(null)}>
+                      {t("close")}
+                    </Button>
+                  </div>
                 </div>
 
                 <div className="space-y-3">

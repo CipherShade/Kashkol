@@ -1228,21 +1228,32 @@ automatically, so that I can assess students without printing papers.
 2. Question types also include, at minimum by launch: short answer and numeric, if the target
    curriculum needs them (`OQ-11`).
 3. Per-question points; exam total is the sum.
-4. Exam configuration: title, target group, duration in minutes, open/close window, whether the score
-   is shown immediately after submission, and a share code/link.
-5. The student-taking flow: identify (phone lookup, as in the prototype) → answer → submit → result.
-6. Automatic scoring for objective questions; essays are flagged `manual_pending` and appear in a
-   grading queue where the teacher enters the essay score.
-7. A manual essay grade **replaces** the automatic total (the prototype keeps `autoScore` and `total`
-   separately, which is the right shape and is carried forward).
-8. Exam status lifecycle: `draft` → `open` → `closed`; a closed exam accepts no new attempts.
-9. The attempt records: answers, submitted_at, auto score, manual total, and the identifying method.
+4. A teacher creates an **offline** assessment (paper, scores entered manually through `F-P1-09`) or
+   an **online** exam (question set, target group, duration, open/close window, attempt limit, result
+   visibility). Publishing an online exam generates a signed share link; the database stores only a
+   hash of that link, never the raw link.
+5. The student-taking flow is: open the share link → identify by phone against the exam roster →
+   answer → save → submit → result. Phone identification is a **roster match, not authentication**:
+   it creates no account, password, login session, or OTP. A phone outside the roster receives the
+   same neutral "this exam is not available for you" response as an invalid phone, so the link never
+   confirms whether a number belongs to a student or a teacher.
+6. Two grading modes: objective questions (`mcq_single`, `true_false`, normalized `short_answer`) are
+   auto-scored; essay and other non-auto-gradable questions are flagged `manual_pending` and appear in
+   a grading queue where the teacher enters the manual score.
+7. A manual grade **replaces** the automatic total for the attempt (the prototype keeps `autoScore`
+   and `total` separately, which is the right shape and is carried forward).
+8. Exam status lifecycle: `draft` → `published` → `closed` → `archived`; only a `published` exam
+   accepts attempts, and only inside its availability window.
+9. The attempt records answers, `submitted_at`, auto score, and manual total. The audit trail records
+   that the attempt actor was phone-identified; no student account is created or linked.
 10. Attempt limits: one attempt per student per exam by default, configurable; a re-attempt is
     possible only if the teacher enables it.
 11. Results view: per-student submitted/score/manual-grade columns, group average, and distribution.
-12. The exam link, when opened by someone not on the roster, shows a neutral "this exam is not
-    available for you" — it does not confirm or deny that a given phone number is a student.
-13. Every exam action (create, publish, close, manual grade) is audited.
+12. The exam link never lists, searches, or confirms the roster. A phone outside the roster gets a
+    neutral "this exam is not available for you"; the response does not confirm or deny that a given
+    phone number is a student.
+13. Every exam action (create, publish, close, manual grade) is audited. Public attempt start and
+    submission are audited with a hashed IP and no message or answer content.
 
 ---
 

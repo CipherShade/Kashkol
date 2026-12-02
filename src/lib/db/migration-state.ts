@@ -6,4 +6,4 @@
  * `prisma/migrations`, so the readiness endpoint cannot claim "migrations
  * applied" while the schema is behind.
  */
-export const REQUIRED_MIGRATION_NAME = "20261128050000_user_phone_required_teacher_phone";
+export const REQUIRED_MIGRATION_NAME = "20261128060000_online_exam_public_share_token";

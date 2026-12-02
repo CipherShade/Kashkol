@@ -204,7 +204,13 @@ product owner in `ADR-0051`; that decision is not release approval.
   - Authorized short-lived signed playback for staff (`POST /api/videos/[videoId]/playback`) and entitled parent/student portal viewers (`POST /api/portal/videos/[videoId]/playback`).
 - Online Exams & Quizzes (`F-P3-01`) (`src/modules/exams/`):
   - Question sets (`mcq_single`, `true_false`, `short_answer`, `essay`), group or selected-student assignment, server-enforced availability window (`availableFrom`, `availableUntil`, `durationMinutes`), `maxAttempts`, and teacher preview (`GET /api/exams/[examId]`).
-  - Authenticated student portal entry only (`requireStudentPortalContext` on `/api/portal/student/exams*`) — never via unprotected name/phone lookup.
+  - Authenticated student portal entry remains (`requireStudentPortalContext` on `/api/portal/student/exams*`).
+  - Additive public phone-identified flow (`F-P3-01`): a published exam exposes an HMAC-signed share link
+    (only its SHA-256 hash is stored) and a mobile-first page at `/{locale}/exam/{token}`. A student
+    identifies by phone against the exam roster; no account, password, login session, or OTP is created.
+    Unmatched, ambiguous, malformed, and cross-workspace phones all receive the same neutral `404`.
+    Attempt access uses a separately signed token whose lifetime covers the attempt deadline plus
+    submission grace. The public question payload never includes `correctAnswerJson` or `explanation`.
   - Deterministic auto-grading (`mcq_single`, `true_false`, normalized Arabic/English `short_answer`), safe draft response saving (`PUT`), idempotent duplicate final submission protection (`POST`), publish-gated result visibility (`after_manual_publish` | `immediate_after_submit` | `after_window_close`), and audited manual grading / grade corrections (`exam.manually_graded` and `exam.grade_corrected` requiring a correction reason) synced to `Assessment` / `AssessmentScore`.
   - Expired in-progress attempts are marked `expired` (new `online_exam_attempt_status` value) and still count toward `maxAttempts`; an expired attempt cannot be submitted.
   - Conservative integrity notice explicitly stating that browser-based quizzes enforce server-side deadlines and attempt limits and do not provide lockdown-grade anti-cheat protection in a web browser.
@@ -240,10 +246,13 @@ product owner in `ADR-0051`; that decision is not release approval.
   private storage to serve durable production files.
 - A public breached-password list integration. A local denylist and identity checks are implemented
   and documented as such; there is no live breach check.
-- Google/Facebook social sign-in is **implemented but not live-verified** (`docs/ENVIRONMENT.md`
-  §"Social providers"): no OAuth credentials exist in this environment, so no end-to-end OAuth flow
-  has been exercised. The feature is wired through Better Auth's explicit `linkSocial` flow only,
-  with implicit linking disabled, and stays invisible until both credentials are configured.
+- Google social sign-in is **live-verified in Railway production** (2026-11-29): `GOOGLE_*`
+  credentials are configured, the registered callback is
+  `https://kashkol.up.railway.app/api/auth/callback/google`, the button renders in Arabic and
+  English, and a real sign-in was confirmed by the product owner. Facebook remains **implemented but
+  not live-verified**: no `FACEBOOK_*` credentials exist, so its button is not rendered. Both use
+  Better Auth's explicit `linkSocial` flow only, with implicit linking disabled. A first-time social
+  account still completes the required phone at `/{locale}/complete-phone` (`ADR-0052`).
 
 ---
 
@@ -2303,6 +2312,46 @@ policy.
 | Know the current state and the next task | `STATUS.md` (this file) |
 | Know the rules for working in this repository | `../AGENTS.md` |
 | Know how to back up, restore, and verify the database | `OPERATIONS_RUNBOOK.md` |
+
+### 2026-11-29 — Google sign-in live-verified in Railway production (ADR-0030)
+
+- Production `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` were added to the `Kashkol` service in the
+  `sublime-stillness` project's `production` environment. The values were redacted from all tool
+  output; no credential was committed, logged, or prefixed `NEXT_PUBLIC_`.
+- Google Cloud Console has the exact callback URI
+  `https://kashkol.up.railway.app/api/auth/callback/google`, derived from `BETTER_AUTH_URL`. No
+  staged Railway work remained at verification time.
+- `/en/sign-in` and `/ar/sign-in` now render "Continue with Google" / "تابع عبر Google" as a sibling
+  of the credential form. The product owner confirmed that a real Google account completes sign-in.
+- Nothing was faked: no simulated provider, no silent account linking, and no claim that Facebook
+  works. Explicit-only linking and the 12-hour re-authentication rule remain in force. A first-time
+  Google account still completes an E.164 phone at `/{locale}/complete-phone` before `/app`
+  (`ADR-0052`).
+- No source, schema, route, dependency, or test changed. Documentation only: this section,
+  `docs/ENVIRONMENT.md` §"Social providers", `ADR-0030`'s status and checklist, and the ADR index were
+  brought in line with the live state.
+- Gate after the documentation update: `npm run lint`, `npm run typecheck`, `npm test` (92 unit files
+  / 630 tests + 5 UI files / 36 tests), `npm run test:integration` (32 files / 185 tests against the
+  pinned embedded PostgreSQL), and `npm run build` all passed. The first build attempt was blocked by
+  a local `npm run start` process holding `.next\standalone`; that process was stopped, the build was
+  rerun successfully, and no check was weakened.
+
+### 2026-11-29 — Production demo account with real data: blocked (`OQ-26`)
+
+- The product owner requested a production demo account with a username/password and "real live data"
+  covering students, groups, sessions, exams, and everything else. The request was made twice and the
+  production-data option was explicitly selected after safer alternatives were offered.
+- It was **not created**. Doing so would put a shared credential in production, fabricate records and
+  audit history, mix real teachers'/students'/families' data into a test identity, and contradict
+  `PRODUCT_REQUIREMENTS.md` §12 (`NF-1`, `NF-3`, `NF-7`, `NF-11`) and `AGENTS.md` §2.1–§2.3. No legal
+  review or consent record exists for reusing minors' data in a demo.
+- Recorded as `OQ-26`. The conservative default applies until answered: **no demo content or
+  demo credential in production**. A-to-Z testing uses the local-only seed (`scripts/seed-demo.ts`,
+  `APP_ENV=local` + loopback database) or a temporary Railway fork. The fork opened during this
+  request was released unused, including its generated branch.
+- Any different answer requires a new ADR, written legal/privacy review, explicit consent from every
+  affected teacher and family, a tenant-isolation design for the demo workspace, and honest
+  labelling. No simulated delivery, fake file, fake payment, or fake capability may be added.
 
 ### 2026-11-28 — Required teacher phone at account creation (ADR-0052)
 

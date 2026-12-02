@@ -120,4 +120,26 @@ export async function withPublicFormScope<T>(
   });
 }
 
+/**
+ * Run a transaction scoped to one public online exam share token hash.
+ *
+ * The GUC `app.public_exam_share_token_hash` is set transaction-local so a
+ * pooled connection cannot carry one exam's public scope into the next
+ * request. Outside this helper the public exam policies match zero rows: the
+ * failure mode is closed, not open (ADR-0006, F-P3-01).
+ *
+ * The hash is derived from the bearer token; the workspace is resolved from
+ * the exam row itself, never from a URL parameter, body field, or
+ * client-controlled header.
+ */
+export async function withPublicExamScope<T>(
+  shareTokenHash: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  return getDb().$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.public_exam_share_token_hash', ${shareTokenHash}, true)`;
+    return fn(tx);
+  });
+}
+
 

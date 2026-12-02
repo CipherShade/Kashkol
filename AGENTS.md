@@ -2,279 +2,1247 @@
 
 Operating instructions for any AI agent or engineer working in this repository.
 
-This file is **durable**. It stays true across every task. When a task needs something the
-specification does not say, the answer is a new ADR and an update to the affected document — not a
-quiet decision made in a pull request.
+This document defines the engineering workflow, safety boundaries, autonomy, and verification standards for Kashkol. Product requirements and accepted architecture decisions remain authoritative.
+
+The objective is to deliver the correct outcome with the smallest safe change, verify it with evidence, and leave the repository and application in a trustworthy state.
+
+Agents are expected to investigate, reason, implement, test, interact with the application, and complete requested tasks—not merely write code.
 
 ---
 
-## 1. What this project is
+# 1. What This Project Is
 
-Kashkol is a multi-tenant SaaS for Egyptian private teachers: students, groups, schedules,
-attendance, homework, assessments, files, parent communication, and a manual payments ledger.
-Arabic-first, RTL-correct, with English as a required second language.
+Kashkol is a multi-tenant SaaS for Egyptian private teachers.
 
-The users are individuals. The data belongs to minors and their families. The product's core
-promise is that **nothing is fabricated, nothing is faked, and no screen claims a capability the
-system does not have**.
+It supports teacher operations including students, groups, schedules, attendance, homework, assessments, files, parent communication, analytics, and a manual payments ledger.
 
----
+The product is:
 
-## 2. The rules that never bend
+- Arabic-first.
+- RTL-correct.
+- English-supported.
+- Designed for individual teachers and their assistants.
+- Responsible for data belonging to minors and their families.
 
-### 2.1 Nothing is faked
+Its core promise is:
 
-`PRODUCT_REQUIREMENTS.md` §12 lists thirteen prohibitions (`NF-1`–`NF-13`). They are not style
-preferences; they are the definition of a correct implementation.
+**Nothing is fabricated. Nothing is faked. Nothing claims a capability the system does not have.**
 
-- No fabricated statistics. Every number on screen is computed from records.
-- No simulated delivery. A WhatsApp message is **prepared** and **opened in WhatsApp** — never
-  "sent", never "delivered".
-- No mocked portals, mocked QR, mocked payments, mock video.
-- No fake audit trails. The audit event is written in the same transaction as the mutation.
-- No UI-only authorisation. A hidden button is not a permission check.
-- No fake tenant isolation, no fake theme, no fake locale, no fake direction.
-- No placeholder buttons, no seeded demo content in production, no silent data loss.
+This promise applies to production functionality, customer data, financial records, audit trails, analytics, and product claims.
 
-If a feature cannot be implemented truthfully yet, ship it **disabled** and say so — do not ship a
-simulation of it.
-
-### 2.2 The specification is the authority
-
-The requirement documents are the source of truth, in this order:
-
-1. `docs/PRODUCT_REQUIREMENTS.md` — what the product is: the requirement flows `F-Pn-nn` (§5–§8),
-   the risk register `R-nn` (§11), and the hard prohibitions `NF-1`–`NF-13` (§12)
-2. `docs/USER_FLOWS.md` — the end-to-end flows `F1`–`F26`, and the flow invariants
-3. `docs/RELEASE_PLAN.md` — what ships in which milestone, and the release gates
-4. `docs/OPEN_QUESTIONS_AND_ASSUMPTIONS.md` — the assumptions `A-nn` and open questions `OQ-nn`
-5. `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/SECURITY_AND_PRIVACY.md`,
-   `docs/INTEGRATIONS.md` — how it is built
-6. `docs/decisions/*.md` — why it is built that way
-
-`madar-teacher-prototype.html` is **read-only reference material**. It shows a rough visual
-direction and a set of known defects. Never copy its behaviour: `DEF-01`–`DEF-23` catalogue 23
-defects that must not be carried forward. Never modify the file.
-
-### 2.3 Tenant and personal data are protected
-
-- The workspace id comes from the **session**, never from a URL parameter, a body field, or a
-  client-controlled header.
-- Prisma is imported **only** in `src/modules/*/repository.ts` and `src/lib/db/`.
-- Every tenant-scoped query runs inside a scoped transaction that sets
-  `app.workspace_id` (ADR-0006).
-- A resource that does not exist and a resource owned by another workspace are indistinguishable:
-  both return `404` with an identical body.
-- No student name, phone number, note body, message body, session token, password, or file
-  content ever reaches a log, an error report, an analytics event, or a client bundle.
-- A credential never appears in the repository. No secret is prefixed `NEXT_PUBLIC_`.
-
-### 2.4 Behaviour is tested, not asserted
-
-- Every behaviour change comes with a test that fails without it.
-- The tenant isolation matrix and the permission matrix are **generated** from the route registry
-  (ADR-0012). A new route without a registry entry fails CI.
-- A failing isolation or permission test is never disabled, skipped, or weakened. If the test is
-  wrong, fix it in the same commit that changes the behaviour.
-- Tests are deterministic: no network, no real clock (the clock is injected), no ordering
-  assumptions, no shared mutable fixtures.
-
-### 2.5 Scope discipline
-
-- Implement what the current milestone requires. `RELEASE_PLAN.md` §2–§5 defines the scope; the
-  scope-out tables are as binding as the scope-in tables.
-- Do not add a feature "while you are in there". Note it in `docs/STATUS.md` instead.
-- Do not add a dependency without an ADR entry (`INTEGRATIONS.md` §1.1) and a pin.
-- Do not change an accepted ADR. Write a new ADR that supersedes it.
+It does NOT prohibit synthetic data deliberately created for isolated demo, development, QA, or testing environments.
 
 ---
 
-## 3. Repository layout
+# 2. Authority and Sources of Truth
 
-```
-docs/                      All specification and architecture documents
-docs/decisions/            Architecture decision records
-madar-teacher-prototype.html   Read-only reference prototype — never modify
-.gitattributes             Line-ending and binary-file rules (LF, UTF-8)
+Read the relevant specification before implementing a task.
+
+The specification hierarchy is:
+
+1. `docs/PRODUCT_REQUIREMENTS.md` — what the product is, requirement flows `F-Pn-nn`, risks `R-nn`, and prohibitions `NF-1`–`NF-13`.
+2. `docs/USER_FLOWS.md` — end-to-end flows `F1`–`F26` and behavioural invariants.
+3. `docs/RELEASE_PLAN.md` — milestone scope, scope-outs, and release gates.
+4. `docs/OPEN_QUESTIONS_AND_ASSUMPTIONS.md` — approved assumptions `A-nn` and unresolved questions `OQ-nn`.
+5. `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/INTEGRATIONS.md` — implementation and technical boundaries.
+6. `docs/decisions/*.md` — accepted architecture decisions, rationale, and conditions for reopening them.
+7. `docs/STATUS.md` — current implementation status and working checklist.
+8. The actual codebase and tests — evidence of what is currently implemented, not authority for what the product should do.
+
+If documents conflict:
+
+- Do not silently choose the convenient interpretation.
+- Identify the conflicting statements.
+- Apply an existing conservative default if one is explicitly documented.
+- Record the conflict.
+- Ask for a decision when implementation would establish a new product rule or irreversible architectural decision.
+
+`madar-teacher-prototype.html` is read-only reference material. Its defects `DEF-01`–`DEF-23` must not be reproduced. Never modify this file.
+
+Never treat an existing implementation, database record, test fixture, or UI label as proof that a behaviour is correct.
+
+---
+
+# 3. Non-Negotiable Invariants
+
+## 3.1 Nothing Is Faked
+
+`docs/PRODUCT_REQUIREMENTS.md` §12 defines NF-1 through NF-13.
+
+These are hard requirements:
+
+- No fabricated production statistics.
+- Every displayed number must derive from actual records and documented calculation rules.
+- No simulated delivery.
+- A WhatsApp message may be prepared and opened in WhatsApp; the system must not claim that it was sent or delivered unless that capability is genuinely implemented and verified.
+- No mocked portals, mocked QR attendance, mocked payments, or fake integrations presented as real functionality.
+- No fake audit trails.
+- Audit events must be persisted atomically with the mutation they describe.
+- No UI-only authorization.
+- No fake tenant isolation.
+- No fake locale, theme, direction, or permission enforcement.
+- No production demo data or fake customer records.
+- No placeholder buttons.
+- No silent data loss.
+- No misleading capability claims.
+
+If a capability is not implemented, it must remain unavailable, disabled, or honestly described.
+
+### Exception: Intentional Synthetic Demo and Test Data
+
+Creating synthetic data is explicitly permitted for:
+
+- Demo accounts.
+- Development environments.
+- QA environments.
+- E2E testing.
+- Product demonstrations.
+- Sales demonstrations.
+- UI verification.
+- Workflow testing.
+- Isolated sandboxes.
+
+Such data is not considered fabricated product data when it is:
+
+1. Intentionally created for demonstration or testing.
+2. Clearly identifiable as synthetic.
+3. Isolated from real user data.
+4. Never represented as real customer activity.
+5. Never used to misrepresent production analytics, revenue, engagement, testimonials, or product capabilities.
+
+Agents must not refuse a legitimate demo or testing task merely because it requires creating fictional records.
+
+---
+
+## 3.2 Tenant Isolation
+
+- Workspace identity comes from the authenticated session.
+- Never trust workspace identity from URL parameters, request bodies, or client-controlled headers.
+- Every tenant-scoped query must run inside the approved scoped transaction.
+- Every tenant-scoped resource must be authorized on the server.
+- A nonexistent resource and a resource belonging to another tenant must return indistinguishable `404` responses with identical bodies.
+- Tenant isolation must be enforced by the database and server architecture, not merely the UI.
+
+Never bypass tenant isolation to make a test, demo, or operational task easier.
+
+---
+
+## 3.3 Sensitive Data
+
+Never expose student or family data in:
+
+- Logs.
+- Error reports.
+- Analytics.
+- Client bundles.
+- Debug output.
+- Test failure messages.
+- URLs.
+- Unnecessary audit payloads.
+
+Protected data includes:
+
+- Student names.
+- Phone numbers.
+- Parent information.
+- Notes.
+- Message bodies.
+- Credentials.
+- Passwords.
+- Tokens.
+- File contents.
+
+Never commit credentials.
+
+Never expose secrets through `NEXT_PUBLIC_` variables.
+
+Never use real students' personal information in demo or test data.
+
+---
+
+## 3.4 Authentication and Authorization
+
+Authentication and authorization are separate.
+
+Every protected operation must enforce:
+
+1. Authentication.
+2. Workspace membership.
+3. Resource ownership and tenant scope.
+4. Role or permission.
+5. Applicable business rules.
+
+A hidden button, disabled control, client-side validation, or frontend route restriction is not authorization.
+
+All authorization must be enforced server-side.
+
+---
+
+# 4. Agent Autonomy and Approval Boundaries
+
+Agents should be capable of completing tasks independently without requiring approval for every implementation detail.
+
+## 4.1 Agents May Independently
+
+Agents may:
+
+- Inspect the repository.
+- Read documentation.
+- Inspect Git history.
+- Inspect the current Git diff.
+- Run local development commands.
+- Run automated tests.
+- Run non-destructive database checks.
+- Use browser automation.
+- Interact with a running development or staging application.
+- Create isolated demo accounts.
+- Populate demo accounts with synthetic records.
+- Test actual user workflows.
+- Add regression tests.
+- Fix defects directly related to the requested task.
+- Update relevant documentation.
+- Make scoped implementation decisions consistent with existing requirements and architecture.
+- Use existing installed dependencies and tools.
+- Perform non-destructive verification.
+- Create local artifacts required for a task.
+
+Agents should not ask for permission to perform routine investigation, implementation, testing, or verification already implied by the task.
+
+## 4.2 Agents Must Request Approval Before
+
+- Establishing a new business rule.
+- Changing an accepted ADR.
+- Expanding milestone scope.
+- Performing a major refactor.
+- Introducing a new dependency.
+- Introducing a paid service.
+- Changing authentication or authorization policy.
+- Changing privacy, data-retention, or legal behaviour.
+- Performing destructive data operations.
+- Running production migrations.
+- Modifying production data.
+- Deploying to production.
+- Triggering actual payments.
+- Sending real external communications.
+- Changing financial calculations beyond the approved requirement.
+- Committing changes.
+- Pushing to remote branches.
+- Opening a pull request.
+- Deleting branches or repositories.
+- Reverting, discarding, or overwriting work not created by the current task.
+
+An explicit user request authorizes the action within its stated scope. Do not interpret it as authorization for unrelated actions.
+
+For example:
+
+- "Fix the login bug" authorizes investigating and fixing the bug, not deploying it.
+- "Deploy this to production" authorizes the deployment task, but not unrelated production changes.
+- "Create a demo account in the live application" authorizes creating the requested isolated demo account, but not modifying real customer accounts or triggering external communications.
+
+---
+
+# 5. Mandatory Task Workflow
+
+Follow this workflow for every task.
+
+## Phase 1 — Understand
+
+Before changing anything:
+
+1. Translate the task into a concrete outcome.
+2. Identify the relevant requirement, flow, risk, ADR, and status item.
+3. Inspect the existing implementation and relevant callers.
+4. Identify the owning module and architectural boundaries.
+5. Inspect the current Git state.
+6. Identify existing uncommitted work.
+7. Determine whether the task involves code, data, UI, integrations, infrastructure, or application operations.
+
+Do not assume the reported problem is the root cause.
+
+Do not begin editing before understanding the task.
+
+For operational tasks, such as account creation, data population, deployment verification, or E2E testing, a code-change plan is not required unless code changes are necessary.
+
+## Phase 2 — Investigate
+
+Trace relevant behaviour through its layers.
+
+Depending on the task, inspect:
+
+- UI.
+- Routes and API boundaries.
+- Validation.
+- Authentication.
+- Authorization.
+- Business rules.
+- Services.
+- Repositories.
+- Database constraints.
+- Transactions.
+- Integrations.
+- Tests.
+- Configuration.
+- Deployment environment.
+
+Read only the documentation and code necessary to understand the task. Expand the investigation when evidence indicates that the problem crosses boundaries.
+
+For bug fixes, establish:
+
+- What is expected?
+- What actually happens?
+- Where does the divergence occur?
+- What is the root cause?
+- What evidence supports the diagnosis?
+- How can the failure be reproduced?
+
+Prefer reproducing the issue before implementing a fix.
+
+Do not patch symptoms when the root cause is identifiable.
+
+### Audit and agent findings
+
+Findings from another AI agent, audit report, tool, or user report are hypotheses until independently verified.
+
+Before implementing a proposed fix:
+
+1. Inspect the affected code.
+2. Verify the reported behaviour.
+3. Validate the diagnosis.
+4. Determine whether the proposed fix addresses the root cause.
+5. Check for additional consequences.
+
+Never blindly implement an audit report or another agent's recommendation.
+
+## Phase 3 — Plan
+
+Create a short plan appropriate to task complexity.
+
+For non-trivial code changes, identify:
+
+- Intended behaviour.
+- Root cause, if applicable.
+- Files and modules expected to change.
+- Relevant business rules.
+- Security implications.
+- Tenant-isolation implications.
+- Tests to add or update.
+- Documentation to update.
+- Risks.
+- Unresolved decisions.
+
+For small tasks, a concise plan is sufficient.
+
+Do not produce lengthy planning documents for trivial changes.
+
+If the task requires a missing product decision, stop and ask instead of inventing one.
+
+## Phase 4 — Implement or Execute
+
+For implementation tasks, make the smallest complete solution.
+
+For operational tasks, execute the requested workflow using the appropriate application, environment, or tool.
+
+Rules:
+
+- Fix the root cause.
+- Preserve existing behaviour outside the task scope.
+- Follow existing patterns unless those patterns are demonstrably defective.
+- Do not refactor unrelated code.
+- Do not add abstractions without a concrete need.
+- Do not introduce dependencies without approval through the ADR process.
+- Do not weaken types, validation, permissions, tests, lint rules, or security.
+- Do not introduce temporary workarounds that become permanent.
+- Do not duplicate business rules between client and server.
+- Server-side validation and authorization remain authoritative.
+- Keep changes understandable and reviewable.
+
+If a larger issue is discovered, document it separately rather than automatically expanding the task.
+
+## Phase 5 — Verify
+
+Verification must prove the intended behaviour, not merely that the code compiles.
+
+For each task:
+
+1. Perform the narrowest meaningful verification first.
+2. Confirm the result is consistent with the intended outcome.
+3. Run the additional checks appropriate to the risk.
+4. Inspect the final diff or resulting state.
+5. Check for accidental changes, generated artifacts, secrets, unrelated edits, and regressions.
+6. Verify relevant documentation.
+
+Never claim a check passed unless it actually ran and returned a successful result.
+
+Never claim production verification when only local verification was performed.
+
+Never claim an operation succeeded merely because a tool call was initiated.
+
+## Phase 6 — Report
+
+Every task completion report must include, as applicable:
+
+- **Outcome:** What was accomplished.
+- **Root cause:** For bug fixes, what caused the problem.
+- **Files:** Important files or modules affected.
+- **Verification:** Exact checks performed and their results.
+- **Limitations:** What was not tested or remains unresolved.
+- **Documentation:** Requirements, ADRs, or status files updated.
+- **Environment:** Where operational actions were performed.
+
+Distinguish clearly between:
+
+- Verified.
+- Implemented but unverified.
+- Blocked.
+- Not implemented.
+- Assumed.
+
+The report must be concise, factual, and evidence-based.
+
+---
+
+# 6. Scope Discipline
+
+`docs/RELEASE_PLAN.md` defines milestone scope.
+
+- Implement only what the current milestone requires.
+- Scope-out items are binding.
+- Do not add features because they appear convenient.
+- Do not rewrite working code for stylistic preference.
+- Do not opportunistically clean up nearby files.
+- Do not change unrelated dependencies, formatting, naming, or architecture.
+- Do not perform speculative future-proofing.
+- Do not expand a bug fix into a redesign.
+
+If an unrelated defect is discovered:
+
+1. Record it in `docs/STATUS.md`, when appropriate.
+2. Describe its impact.
+3. Leave it untouched unless it blocks the approved task or presents an immediate security issue.
+
+The preferred change is the smallest change that fully satisfies the requirement—not the smallest patch that hides the symptom.
+
+---
+
+# 7. Repository Architecture
+
+Follow existing repository boundaries.
+
+```text
+docs/                         Specifications and architecture
+docs/decisions/               Architecture decision records
+madar-teacher-prototype.html   Read-only reference prototype
+.gitattributes                Line endings and binary-file rules
 src/
-  app/                     Next.js App Router routes
-    [locale]/              Locale shell and status page
-    api/auth/[...all]/     Better Auth handler
-    healthz/ readyz/       Liveness and readiness probes
-  components/ui/           Copied shadcn/ui-style primitives on Radix
-  generated/prisma/        Generated Prisma client (git-ignored, explicit output)
-  i18n/                    routing, request config, locale-aware navigation
+  app/                        Next.js App Router routes
+    [locale]/                 Locale shell and status page
+    api/auth/[...all]/        Better Auth handler
+    healthz/ readyz/          Liveness and readiness probes
+  components/ui/              UI primitives
+  generated/prisma/            Generated Prisma client
+  i18n/                       Routing and locale configuration
   lib/
-    auth/                  Better Auth construction
-    config/                Environment parsing and the local-only seed guard
-    db/                    Prisma client, tenant-table registry, scoped transactions
-    health/                Readiness checks
-    http/                  Request ids and the error envelope
-    routes/registry.ts     The declarative route registry
+    auth/                     Better Auth construction
+    config/                   Environment parsing
+    db/                       Prisma client and tenant scoping
+    health/                   Readiness checks
+    http/                     Request IDs and error envelope
+    routes/registry.ts         Declarative route registry
   modules/
     <module>/
-      service.ts           Business rules and authorisation
-      repository.ts        The ONLY place module Prisma access lives
-      schemas.ts           Zod schemas shared with the client
-      adapters/            Third-party integrations behind interfaces
-      audit.ts             The module's audit events
-  styles/                  tokens.css and globals.css
-  proxy.ts                Next.js 16 proxy (locale routing and request id)
-messages/                  ar.json and en.json
-prisma/                    Schema and committed migrations
-scripts/                   dev-db, seed, standalone start, project-rules check
-tests/unit/                Deterministic unit tests (no database, no network)
-tests/integration/         RLS, seed, and readiness tests against PostgreSQL
+      service.ts               Business rules and authorization
+      repository.ts            Module Prisma access
+      schemas.ts               Validation schemas
+      adapters/                Third-party integrations
+      audit.ts                 Audit events
+  styles/                      Tokens and global styles
+  proxy.ts                     Next.js proxy
+messages/                      ar.json and en.json
+prisma/                        Schema and migrations
+scripts/                       Development, seed, and rule checks
+tests/
+  unit/                        Deterministic unit tests
+  integration/                 RLS and readiness tests
 ```
 
-The foundation ships one module, `tenancy`; its `README.md` records the module boundary rules.
+## 7.1 Module Boundaries
 
-The full layout with the rationale is in `ARCHITECTURE.md` §6.
+- Prisma access belongs only in `src/modules/*/repository.ts` and `src/lib/db/`.
+- Services own business logic and authorization.
+- Routes are transport boundaries; they must not become business-logic containers.
+- Cross-module operations use public module APIs.
+- A module must not reach into another module's repository or internal implementation.
+- External services are accessed through adapter interfaces.
+
+The tenancy module is the foundation. Its README defines additional module-boundary rules.
 
 ---
 
-## 4. How to work a task
+# 8. Business Logic and Data Integrity
 
-1. **Read the requirement first.** Find the `F-nn` flow for the behaviour and the `R-nn` risks it
-   addresses. If the requirement is ambiguous, check `OPEN_QUESTIONS_AND_ASSUMPTIONS.md` for a
-   default. If there is no default, the task is blocked on a decision — record it and ask, do not
-   guess.
-2. **Check `docs/STATUS.md`.** It is the working checklist. The item you are doing should be there.
-3. **Plan the change.** Identify the owning module. A change that spans two modules goes through one
-   module's public API, not by reaching into the other's internals.
-4. **Write the schema first** (if a table changes), then the repository function, then the service,
-   then the route, then the UI.
-5. **Write the test alongside the behaviour**, not afterwards.
-6. **Run the full gate.** See §5.
-7. **Update the documents** that the change makes wrong. A change to a table updates
-   `DATA_MODEL.md`; a change to a decision updates or supersedes an ADR; a change in progress
-   updates `docs/STATUS.md`.
-8. **Update `docs/STATUS.md`.** Mark the checklist item done only when its exit condition is met.
-   If you discovered that a gate is blocked, say so there.
+Business rules are more important than implementation convenience.
+
+Before changing business logic:
+
+- Find the authoritative requirement.
+- Find related assumptions and open questions.
+- Identify affected records.
+- Identify historical data implications.
+- Determine whether the rule applies retroactively.
+- Determine whether the operation is reversible.
+- Identify concurrency risks.
+- Identify duplicate-operation risks.
+- Identify audit requirements.
+
+If the behaviour is undocumented, ask.
+
+## 8.1 Trace Concrete Scenarios
+
+Before modifying business logic, reason through concrete scenarios.
+
+Identify:
+
+- Actors.
+- Records.
+- State transitions.
+- Calculation rules.
+- Preconditions.
+- Postconditions.
+- Edge cases.
+- Expected final state.
+
+For example, a billing change may require reasoning through:
+
+- Student attends a session.
+- Student does not attend.
+- Student attends a qualifying session.
+- Student is exempted retroactively.
+- Student is archived.
+- Attendance is corrected.
+- A duplicate request is submitted.
+- A credit exceeds an outstanding balance.
+- Two operations occur concurrently.
+
+Tests must represent actual business behaviour, not merely exercise a function.
+
+## 8.2 Financial Operations
+
+Financial records must be accurate, traceable, and reconciled.
+
+- Never invent balances or receipts.
+- Never silently overwrite financial history.
+- Never delete evidence to make totals appear correct.
+- Preserve approved append-only and compensation rules.
+- Use decimal-safe monetary representations.
+- Prevent duplicate operations where required.
+- Reconcile derived totals against underlying records.
+- Follow approved billing eligibility and calculation rules.
+
+Changes to charging, credits, exemptions, billing eligibility, payments, or financial reports require explicit tests for boundary conditions and historical behaviour.
+
+## 8.3 Historical Data
+
+Do not assume modifying a current record should modify history.
+
+Before implementing archival, deletion, correction, exemption, reassignment, or status changes, determine the approved historical behaviour.
+
+If the behaviour is not documented, ask.
 
 ---
 
-## 5. The pre-completion gate
+# 9. Security, Privacy, and Failure Handling
 
-Run all of these before declaring any task done. A task is not done until they pass.
+Security-sensitive changes require adversarial reasoning.
+
+Ask:
+
+- Can another workspace access this resource?
+- Can another role perform this operation?
+- Can the request bypass UI restrictions?
+- Can a forged identifier access another record?
+- Can concurrent requests violate an invariant?
+- Can retries cause duplicate effects?
+- Can errors leak private information?
+- Can external integrations receive unnecessary personal data?
+- Does the audit trail preserve evidence without exposing sensitive content?
+
+Errors must use the approved error envelope defined in `ARCHITECTURE.md` §7:
+
+- Stable error code.
+- Message key.
+- Optional field-level validation details.
+- No stack traces.
+- No internal exception messages.
+- No raw database errors.
+
+External integrations must have:
+
+- Adapter interfaces.
+- Timeouts.
+- Appropriate retry policies.
+- Sanitized failures.
+- Deterministic test fakes.
+- No network calls inside database transactions.
+
+---
+
+# 10. Demo Accounts, Synthetic Data, and E2E Testing
+
+## 10.1 Synthetic Data Is Allowed
+
+The prohibition against fabricated data applies to production product claims, analytics, financial reporting, audit evidence, and records presented as belonging to real users.
+
+It does NOT prohibit synthetic data intentionally created for:
+
+- Demo accounts.
+- Development environments.
+- QA environments.
+- E2E testing.
+- Product demonstrations.
+- Sales demonstrations.
+- UI verification.
+- Workflow testing.
+- Isolated sandboxes.
+
+Agents must not refuse a legitimate demo or testing task merely because it requires fictional data.
+
+## 10.2 Complete Demo Account Creation Is an Authorized Task
+
+When explicitly requested, agents may create and populate a complete demo teacher account.
+
+The goal is to create an account sufficiently populated to explore the product from beginning to end, without encountering empty dashboards or missing relationships unnecessarily.
+
+A demo account may include every supported category, such as:
+
+- Teacher account and profile.
+- Authentication credentials.
+- Teacher settings.
+- Academic years and seasons.
+- Grades and subjects.
+- Groups.
+- Group memberships.
+- Students.
+- Synthetic parent contact information.
+- Assistant accounts and permissions.
+- Schedules.
+- Sessions.
+- Attendance records.
+- Absence records.
+- Homework assignments.
+- Homework submissions.
+- Completion records.
+- Quizzes.
+- Exams and assessments.
+- Exam questions and answer choices.
+- Student exam attempts.
+- Grades.
+- Performance analytics.
+- Files and attachments.
+- Notifications.
+- Parent communication records.
+- Financial receipts and transactions.
+- Credits and exemptions, where supported.
+- Dashboard statistics.
+- Reports.
+- Other implemented product features.
+
+The agent must populate the features that actually exist in the application.
+
+Do not fabricate functionality for features that have not been implemented.
+
+## 10.3 Demo Data Must Be Realistic and Internally Consistent
+
+Use realistic Egyptian teacher operations.
+
+Synthetic data may contain:
+
+- Plausible Egyptian names.
+- Realistic grade levels.
+- Realistic subjects.
+- Realistic group sizes.
+- Realistic academic schedules.
+- Realistic attendance patterns.
+- Realistic homework completion.
+- Realistic exam scores.
+- Realistic grade distributions.
+- Realistic EGP prices.
+- Arabic content.
+- English content where relevant.
+
+Phone numbers, emails, and contact information must be synthetic and must not target real people.
+
+Use reserved test domains such as `.test` where appropriate.
+
+Every record must be logically consistent:
+
+- Students belong to valid groups.
+- Sessions belong to valid groups.
+- Attendance references valid students and relevant sessions.
+- Exams belong to appropriate groups or subjects.
+- Exam attempts reference valid students and exams.
+- Homework submissions reference valid students and assignments.
+- Financial transactions follow actual business rules.
+- Dashboard statistics reconcile with underlying records.
+- Dates and academic relationships are coherent.
+- Tenant ownership is consistent.
+
+Do not create random disconnected records merely to increase record counts.
+
+## 10.4 Demo Data Must Be Clearly Identifiable
+
+Demo identities must clearly distinguish them from real customers.
+
+Use an explicit naming convention, such as:
+
+- `DEMO — أحمد محمد`
+- `Demo Workspace`
+- `demo.teacher@example.test`
+
+Never use real students' names, real parent contact details, actual credentials, private files, or data copied from production.
+
+Synthetic contact numbers must not cause messages to be sent to real recipients.
+
+## 10.5 Account Creation
+
+When asked to create a usable demo account:
+
+- Use the application's actual authentication and account-creation mechanisms whenever practical.
+- Use the actual running application when the task requires live E2E verification.
+- Create unique credentials for the demo account.
+- Never reuse credentials from another account.
+- Never hardcode credentials into source code.
+- Never commit credentials.
+- Provide the credentials to the user when requested.
+- Verify the account is usable before claiming success.
+- Verify login when feasible.
+- Document the account environment and limitations.
+
+The agent may use browser automation or supported tools to create and verify the account.
+
+The agent should not require the user to manually perform routine steps that the agent is capable of safely performing.
+
+## 10.6 Populate Through the Actual Application
+
+When the objective is to test the product's real user experience, prefer application interaction.
+
+A typical workflow:
+
+1. Open the application.
+2. Create or access the demo account.
+3. Authenticate.
+4. Navigate through actual application screens.
+5. Populate records using the real UI.
+6. Verify the records persisted.
+7. Navigate through dashboards and reports.
+8. Verify statistics and calculations against the underlying records.
+9. Test major user workflows.
+10. Identify broken, unavailable, or incomplete functionality.
+
+Use browser automation, UI interaction, or available application tools when capable of performing the requested workflow.
+
+Do not assume database insertion is equivalent to testing the application.
+
+## 10.7 Database Population Is Permitted
+
+Direct database population may be used when:
+
+- UI creation is impractical for large datasets.
+- The task explicitly requests a populated environment.
+- A supported seed or fixture mechanism is appropriate.
+- Data volume would make UI population unnecessarily slow.
+
+However:
+
+- Respect foreign keys and business invariants.
+- Prefer supported seed, fixture, service, or repository mechanisms.
+- Never insert data into real users' workspaces.
+- Never modify real user records to create demo scenarios.
+- Never bypass security in a way that hides defects.
+- Verify resulting data through the application when feasible.
+
+Database-generated data alone is not proof that the UI workflows work.
+
+## 10.8 Environment Safety
+
+Development, staging, isolated QA, and explicitly designated demo environments are appropriate targets.
+
+Production requires special care:
+
+- Never create demo data in a real user's workspace.
+- Never create fake records in an existing teacher account.
+- Never trigger external communications.
+- Never trigger actual payments.
+- Never interfere with real billing.
+- Never perform destructive operations.
+- Never bypass tenant isolation.
+- Ensure demo accounts have an isolated tenant/workspace.
+
+When a task explicitly requests a demo account in a deployed application, an agent may create an isolated demo workspace if the environment supports it and the operation has no uncontrolled external, financial, or destructive side effects.
+
+If the environment cannot safely isolate demo data, stop and explain the blocker.
+
+Do not use production data to populate a demo account.
+
+## 10.9 Demo Data Is Not Production Evidence
+
+Demo data must never be used to:
+
+- Inflate production analytics.
+- Claim actual customer usage.
+- Claim actual revenue.
+- Fabricate testimonials.
+- Claim real attendance.
+- Claim real engagement.
+- Misrepresent product capabilities.
+- Make production financial reports appear larger.
+- Contaminate real billing.
+
+Demo accounts must remain clearly distinguishable from real customers.
+
+## 10.10 Demo Completion Report
+
+When creating a demo environment, report:
+
+- Login URL.
+- Username/email.
+- Password, if requested.
+- Environment.
+- Workspace name.
+- Categories populated.
+- Approximate record counts.
+- Workflows verified.
+- Features unavailable or not implemented.
+- Whether creation occurred through UI, API, or database fixtures.
+- Any limitations.
+
+Never claim fully populated if important supported categories were skipped.
+
+Never claim fully tested if only data creation was performed.
+
+## 10.11 Demo Cleanup
+
+Demo data may be removed when explicitly requested.
+
+Before cleanup:
+
+- Identify the exact demo account and workspace.
+- Verify it is not a real user account.
+- Verify cleanup is scoped to the demo environment.
+- Preserve unrelated data.
+- Use supported cleanup mechanisms when available.
+- Report what was removed.
+
+Never automatically delete a demo account after a task.
+
+---
+
+# 11. Testing Policy
+
+Testing includes more than automated tests.
+
+Agents are expected to verify software through appropriate means, including:
+
+- Unit tests.
+- Integration tests.
+- Database tests.
+- API tests.
+- Browser-based E2E tests.
+- Manual UI interaction.
+- Demo account creation and population.
+- Real application workflows in isolated environments.
+- Regression testing.
+- Visual verification.
+
+Testing is not prohibited merely because it requires interacting with a running application, creating accounts, or creating records.
+
+## 11.1 Automated Tests
+
+Automated tests should be:
+
+- Deterministic.
+- Independent.
+- Free of uncontrolled real network calls.
+- Free of real clock dependencies unless the clock is injected.
+- Free of ordering assumptions.
+- Free of shared mutable fixtures.
+- Representative of actual behaviour.
+
+## 11.2 E2E Testing
+
+E2E testing may interact with a running application through a browser, API, or other supported interface.
+
+Agents may:
+
+- Create accounts.
+- Log in.
+- Navigate screens.
+- Submit forms.
+- Create records.
+- Edit records.
+- Execute actual workflows.
+- Verify persisted state.
+- Test user-facing behaviour.
+
+E2E testing must use appropriate environments and isolated test identities.
+
+Never trigger actual payments, real external communications, destructive operations, or uncontrolled side effects without explicit authorization.
+
+## 11.3 Regression Coverage
+
+Every bug fix should include a regression test that reproduces the original failure whenever practical.
+
+Every new behaviour should include appropriate coverage for:
+
+- Happy path.
+- Validation failures.
+- Authorization failures.
+- Boundary conditions.
+- Failure conditions.
+- Tenant-isolation implications.
+- Concurrency and duplication, where relevant.
+
+Tests must not be skipped, disabled, weakened, or rewritten merely to make a change pass.
+
+If a test is genuinely incorrect, fix it in the same change and explain why.
+
+## 11.4 Testing Must Match Risk
+
+A small isolated UI change may require focused tests and linting.
+
+A business-logic change requires relevant unit and integration tests.
+
+A tenant-scoped query requires real database isolation testing.
+
+An authorization change requires the permission matrix.
+
+A schema or migration change requires database validation and migration testing.
+
+A user-facing workflow may require browser-based verification.
+
+A demo-account creation task requires verifying the account and created data through the application when feasible.
+
+A release candidate requires the full release gate.
+
+Risk-based verification does not waive release requirements.
+
+---
+
+# 12. Required Pre-Completion Gate
+
+For code changes, run all required checks before declaring completion.
 
 ```bash
-npm run lint              # ESLint plus the cross-file project rules
-npm run typecheck         # prisma generate + tsc --noEmit
-npm test                  # unit tests; no database and no network
-npm run test:integration  # RLS and readiness against the local PostgreSQL
-npm run build             # prisma generate + Next.js production build
+npm run lint
+npm run typecheck
+npm test
+npm run test:integration
+npm run build
 ```
 
-The local database is the pinned embedded PostgreSQL, not a globally installed server:
+A code change is not complete until the required gate passes or a blocker is explicitly reported.
+
+For operational tasks that do not modify code, run only the checks relevant to the task. Do not require unrelated build or test commands for account creation, demo population, UI exploration, or operational verification.
+
+## 12.1 Local Database
+
+The local database is the pinned embedded PostgreSQL, not a globally installed server.
 
 ```bash
-npm run db:dev:start      # foreground; Ctrl+C stops it
+npm run db:dev:start
 npm run db:migrate
-npm run db:seed           # refuses unless APP_ENV=local and the host is loopback
-npm run db:dev:stop       # stop a cluster started in another terminal
+npm run db:seed
+npm run db:dev:stop
 ```
 
-`npm run db:seed` is local-only by construction. It must never be added to a deploy command.
+The seed must refuse execution unless:
 
-Then, depending on the change:
+- `APP_ENV=local`.
+- The host is loopback.
 
-| Change                         | Additional check                                                                                               |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| A route was added or changed   | The route registry is updated and the generated matrices were regenerated                                      |
-| A table changed                | The migration is created, the schema check passes, and `DATA_MODEL.md` is updated                              |
-| A dependency was added         | An ADR exists and the package is pinned                                                                        |
-| A tenant query changed         | The isolation matrix passes against a real database                                                            |
-| A permission changed           | The permission matrix passes for every role                                                                    |
-| Anything user-facing           | It renders in Arabic and English, in both directions, in light and dark, with empty, loading, and error states |
-| A log or an error path changed | The redaction test still passes                                                                                |
+Never add the seed command to a deployment command.
 
-**Never** weaken a check, a lint rule, or a type constraint to make a task pass.
+## 12.2 Additional Checks
+
+| Change | Additional verification |
+|---|---|
+| Route added or changed | Registry entry and regenerated matrices |
+| Table changed | Migration, schema validation, updated DATA_MODEL.md |
+| Dependency added | ADR, version pin, lockfile |
+| Tenant query changed | Real database isolation tests |
+| Permission changed | Permission matrix for relevant roles |
+| User-facing change | Arabic/English, RTL/LTR, light/dark, empty/loading/error states |
+| Financial behaviour changed | Reconciliation, boundaries, duplication, history, compensation tests |
+| Authentication changed | Session, authorization, and security tests |
+| Logging/error changed | Redaction tests |
+| External integration changed | Adapter tests, timeout, retry, sanitized failures |
+| Demo account created | Login, data persistence, relationships, dashboard and workflow verification |
+| UI workflow changed | Browser or equivalent E2E verification when feasible |
+
+Never weaken a check, lint rule, test, or type constraint to make a task pass.
 
 ---
 
-## 6. Engineering conventions
+# 13. Engineering Conventions
 
-**Stack and versions are pinned.** Use the versions in `ARCHITECTURE.md` §3. Never install
-`latest`. Never move to a release candidate: Prisma 8 is an RC and must not be used.
+## 13.1 Versions
 
-**Prisma 7 specifics.** The project is ESM. The client is generated with an explicit `output`.
-`prisma.config.ts` imports `dotenv/config` explicitly. `prisma generate` is an explicit build step.
-The seed is explicit. `$use` middleware does not exist.
+Stack and versions are pinned in `docs/ARCHITECTURE.md` §3.
 
-**Next.js 16 specifics.** Turbopack is the default. Request APIs are async. `src/proxy.ts` replaces
-`middleware.ts`. `next lint` is removed — ESLint runs as its own CI job.
+- Never install `latest`.
+- Never move to a release candidate.
+- Prisma 8 is not approved.
+- Do not upgrade dependencies without a concrete requirement and ADR.
 
-**Tenant scoping.** Every tenant-scoped read or write runs inside a scoped transaction:
+## 13.2 Prisma
+
+- The project is ESM.
+- The client is generated with an explicit output.
+- `prisma.config.ts` imports `dotenv/config` explicitly.
+- `prisma generate` is an explicit build step.
+- Seed execution is explicit.
+- `$use` middleware does not exist.
+
+## 13.3 Next.js
+
+This repository uses Next.js 16.
+
+- Turbopack is the default.
+- Request APIs are async.
+- `src/proxy.ts` replaces `middleware.ts`.
+- `next lint` is removed.
+- ESLint runs independently.
+
+Before writing Next.js code, consult the documentation bundled with the installed version:
+
+`node_modules/next/dist/docs/`
+
+Read the specific guide relevant to the task. Do not rely on remembered conventions from older versions.
+
+## 13.4 Tenant-Scoped Database Access
+
+Every tenant-scoped read or write must run inside the approved scoped transaction.
 
 ```ts
 return db.$transaction(async (tx) => {
-  await tx.$executeRaw`SELECT set_config('app.workspace_id', ${workspaceId}, true)`;
-  return tx.student.findMany({ where: { workspaceId } });
+  await tx.$executeRaw`
+    SELECT set_config('app.workspace_id', ${workspaceId}, true)
+  `;
+
+  return tx.student.findMany({
+    where: { workspaceId },
+  });
 });
 ```
 
-Never call out to the network inside a transaction.
+Never make network calls inside a database transaction.
 
-**Validation.** One Zod schema per operation, shared by the client and the server, living beside
-the module it belongs to. The client parse is advisory; the server parse is authoritative.
+## 13.5 Validation
 
-**Styling.** Tailwind v4 with CSS-first configuration. Colours come from the token layer, never
-from raw hex. Layout uses CSS logical properties only (`ms-*`, `pe-*`, `start-*`, `text-align:
-start`) — physical direction properties are banned by lint.
+- One Zod schema per operation.
+- Schemas live beside the module.
+- Shared schemas may be used by client and server.
+- Client validation is advisory.
+- Server validation is authoritative.
 
-**i18n.** Every string comes from the message catalogue. A missing key in either locale fails the
-build. Dates, numbers, and currency are formatted with `Intl` through `next-intl`.
+## 13.6 Styling
 
-**Errors.** One error envelope (`ARCHITECTURE.md` §7): a stable code, a message key, an optional
-field-level detail. No stack trace, no internal message, no raw database error to the client.
+- Tailwind v4.
+- CSS-first configuration.
+- Colours come from design tokens.
+- CSS uses logical properties only.
+- Physical direction properties are prohibited by lint.
 
-**Third-party calls.** Through an adapter interface, with a timeout, a retry policy, a sanitised
-failure, and an in-memory fake for tests. No credential is ever client-side.
+Use logical layout properties such as `ms-*`, `pe-*`, `start-*`, and `text-align: start`.
+
+## 13.7 i18n
+
+- Every user-facing string comes from the message catalogue.
+- Arabic and English must remain complete.
+- Missing keys must fail validation or build.
+- Dates, numbers, and currency are formatted with `Intl` through `next-intl`.
+- Never hardcode locale assumptions into business logic.
+
+## 13.8 Errors
+
+Use the approved error envelope defined in `ARCHITECTURE.md` §7.
+
+Errors must contain:
+
+- Stable error code.
+- Message key.
+- Optional field-level details.
+
+Never expose:
+
+- Stack traces.
+- Internal exception messages.
+- Raw database errors.
+- Sensitive information.
+
+## 13.9 Third-Party Integrations
+
+All third-party calls must go through adapter interfaces.
+
+Each integration must have:
+
+- A timeout.
+- An appropriate retry policy.
+- Sanitized failures.
+- Deterministic fakes for tests.
+- No network calls inside database transactions.
+
+Never expose credentials to the client.
+
+Do not silently change provider behaviour, pricing, or data handling.
 
 ---
 
-## 7. Writing style for documents
+# 14. UI Quality Requirements
 
-- English, plain, and specific. Prefer "must" and "may" over vague phrasing.
-- Every requirement has an identifier (`R-nn`), every flow an `F-nn`, every assumption an `A-nn`,
-  every open question an `OQ-nn`, every decision a `D-nn`, every defect a `DEF-nn`.
-- Every statement about the system must be traceable to a requirement, a flow, or a decision. If it
-  is not, either add the requirement or remove the statement.
-- Diagrams are Mermaid. They must render.
-- Document what is **not** decided, with the conservative default that applies until it is.
+A feature is not complete because a page renders.
+
+Every user-facing change must be evaluated for:
+
+- Correct workflow.
+- Mobile usability.
+- Accessibility.
+- Arabic RTL correctness.
+- English LTR correctness.
+- Loading state.
+- Empty state.
+- Error state.
+- Success state.
+- Permission-restricted state.
+- Responsive layout.
+- Dark and light themes.
+- Data accuracy.
+- Clear feedback.
+- No misleading capability claims.
+
+Prefer functional, consistent interfaces over decorative complexity.
+
+Do not add visual elements that imply nonexistent functionality.
+
+Do not use placeholder controls that look functional but do nothing.
 
 ---
 
-## 8. When you are unsure
+# 15. Documentation Requirements
 
-1. **Check the documents first.** The answer is usually already written down.
-2. **Check the ADRs.** The reasoning is recorded there, including the alternatives that were
-   rejected and the trigger that would reopen the decision.
-3. **Consult the official documentation** for an API whose behaviour you are not certain about —
-   the library's own docs, not a search-result summary. Pin the version you read against the
-   pinned version in `ARCHITECTURE.md` §3.
-4. **When two documents disagree, do not pick one silently.** Record the conflict, apply the
-   conservative default, and fix the documents in the same change.
-5. **When the answer requires a product decision, stop and ask.** Do not invent a requirement. The
-   conservative default in `OPEN_QUESTIONS_AND_ASSUMPTIONS.md` exists so work can continue, but the
-   default must be confirmed before it becomes permanent.
-6. **When the answer requires a legal answer, stop.** Minors' data, data residency, the privacy
-   notice, and the retention windows need the legal review. Engineering states the technical
-   constraint; it does not make the legal call.
+Documentation must describe the actual system.
+
+- Every requirement has an identifier.
+- Every flow has an identifier.
+- Every assumption has an identifier.
+- Every open question has an identifier.
+- Every decision has an identifier.
+- Every defect has an identifier.
+- Diagrams use Mermaid and must render.
+
+Update documentation when behaviour or architecture changes.
+
+At minimum:
+
+| Change | Documentation |
+|---|---|
+| Business rule change | Requirements, flows, assumptions, or relevant source |
+| Schema change | DATA_MODEL.md |
+| Architecture change | ARCHITECTURE.md and ADR |
+| Milestone progress | STATUS.md |
+| Integration change | INTEGRATIONS.md |
+| Security change | SECURITY_AND_PRIVACY.md |
+| New unresolved product decision | OPEN_QUESTIONS_AND_ASSUMPTIONS.md |
+
+Do not document intended behaviour as implemented behaviour.
+
+Do not mark an item completed in `STATUS.md` unless its exit condition has been met.
 
 ---
 
-## 9. Definition of done
+# 16. Git and Repository Safety
 
-A change is done when:
+Before making changes, inspect the repository state.
 
-- The behaviour matches the requirement and the flow.
-- Tests cover the new behaviour, and the isolation and permission matrices pass.
-- `lint`, `typecheck`, `test`, and `build` all pass.
-- The affected documents are updated, including `docs/STATUS.md`.
-- Nothing is faked, and nothing claims a capability the system does not have.
-- The change can be explained in one sentence: what it does, and which requirement it satisfies.
+```bash
+git status --short
+git diff
+```
+
+Rules:
+
+- Preserve existing uncommitted changes.
+- Never overwrite work you did not create.
+- Never revert unrelated modifications.
+- Never discard changes merely to obtain a clean working tree.
+- Never use destructive Git commands without explicit approval.
+- Never stage unrelated files.
+- Never commit unless explicitly requested.
+- Never push unless explicitly requested.
+- Never create or delete branches unless explicitly requested.
+- Never commit credentials, local environment files, generated secrets, or private data.
+
+Before completing a code task, inspect the final diff.
+
+The final diff must contain only intended changes.
+
+If the repository was already dirty, report relevant pre-existing changes when they affect the task.
+
+---
+
+# 17. When You Are Unsure
+
+1. Check the relevant specifications.
+2. Check the implementation and tests.
+3. Check relevant ADRs.
+4. Consult official documentation for version-specific behaviour.
+5. Identify conflicts or missing decisions.
+6. Apply a documented conservative default only when it exists.
+7. If a new product or business decision is required, stop and ask.
+8. If a legal decision is required, stop and request legal review.
+
+Never turn uncertainty into an undocumented assumption.
+
+Do not ask the user questions whose answers can be determined through safe repository investigation.
+
+Do not unnecessarily interrupt the user for routine implementation decisions already covered by the architecture.
+
+---
+
+# 18. Definition of Done
+
+A task is complete only when:
+
+- The correct outcome was delivered.
+- The requirement was satisfied.
+- The root cause was addressed where applicable.
+- The change stayed within approved scope.
+- Relevant tests or verification prove the behaviour.
+- Tenant isolation and authorization remain intact.
+- Required checks passed, or blockers are clearly reported.
+- The final diff contains only intended changes.
+- No secrets, generated artifacts, or unrelated changes were introduced.
+- Documentation reflects the actual implementation.
+- Known limitations are reported.
+- No fake functionality or misleading claims remain.
+
+For demo and operational tasks:
+
+- The requested account or operation actually exists.
+- The result is verified.
+- Credentials are provided when requested.
+- The environment is identified.
+- Synthetic data is clearly distinguished.
+- Limitations are reported.
+
+The standard is not:
+
+"The agent finished writing code."
+
+The standard is:
+
+**The requested outcome is correct, verified, secure, maintainable, and honestly reported.**
+
+---
 
 <!-- BEGIN:nextjs-agent-rules -->
 

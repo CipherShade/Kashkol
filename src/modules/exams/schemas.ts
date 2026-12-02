@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppError } from "@/lib/http/errors";
+import { normalizePhoneNumber } from "@/modules/students/schemas";
 
 export const onlineExamAssignmentScopeSchema = z.enum(["group", "selected_students"]);
 export const onlineExamStatusSchema = z.enum(["draft", "published", "closed", "archived"]);
@@ -170,6 +171,47 @@ export type CreateOnlineExamInput = z.infer<typeof createOnlineExamSchema>;
 export type UpdateOnlineExamActionInput = z.infer<typeof updateOnlineExamActionSchema>;
 export type SaveStudentExamResponsesInput = z.infer<typeof saveStudentExamResponsesSchema>;
 export type GradeExamAttemptInput = z.infer<typeof gradeExamAttemptSchema>;
+
+export const publicExamLookupSchema = z.object({
+  token: z.string().min(20).max(300),
+});
+
+export const identifyPublicExamStudentSchema = z.object({
+  token: z.string().min(20).max(300),
+  phone: z
+    .string()
+    .trim()
+    .min(5)
+    .max(30)
+    .transform((val, ctx) => {
+      const normalized = normalizePhoneNumber(val);
+      if (!normalized) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "errors.invalidPhoneFormat",
+        });
+        return z.NEVER;
+      }
+      return normalized;
+    }),
+});
+
+export const publicExamAttemptAccessSchema = z.object({
+  token: z.string().min(20).max(200),
+  accessToken: z.string().min(20).max(200),
+});
+
+export const publicExamResponsesSchema = z.object({
+  token: z.string().min(20).max(200),
+  accessToken: z.string().min(20).max(200),
+  responses: z.array(studentResponseItemSchema).max(100),
+  idempotencyKey: z.string().trim().min(4).max(120).optional(),
+});
+
+export type PublicExamLookupInput = z.infer<typeof publicExamLookupSchema>;
+export type IdentifyPublicExamStudentInput = z.infer<typeof identifyPublicExamStudentSchema>;
+export type PublicExamAttemptAccessInput = z.infer<typeof publicExamAttemptAccessSchema>;
+export type PublicExamResponsesInput = z.infer<typeof publicExamResponsesSchema>;
 
 export function parseExamInput<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
   const parsed = schema.safeParse(input);

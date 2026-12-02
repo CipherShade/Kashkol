@@ -107,6 +107,9 @@ themselves out. Database uniqueness on `(providerId, accountId)` and `(userId, p
 (migration `20261115000000_social_auth_account_constraints`) is the last line of defence against
 duplicate identities.
 
-**Not live-verified.** No Google/Facebook app credentials exist in this environment, so no end-to-end
-OAuth flow has been executed and no claim that social sign-in works is made until the setup above is
-completed and exercised against a real provider.
+**Live verification status (2026-11-29).** Google sign-in is configured in Railway production: both
+`GOOGLE_*` variables are set, the callback URL above is registered, the button renders in Arabic and
+English, and the product owner confirmed a real Google account completes sign-in. Credentials stay
+server-side and are never committed. First-time Google accounts still complete the required phone at
+`/{locale}/complete-phone` (`ADR-0052`) before `/app` is usable. Facebook remains unverified: no
+`FACEBOOK_*` variables are configured, so the Facebook button is not rendered and no claim is made.

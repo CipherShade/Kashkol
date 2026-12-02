@@ -13,7 +13,17 @@ import {
   type QuestionOption,
 } from "./grading";
 import {
+  createPublicAttemptAccessToken,
+  createShareTokenForExam,
+  hashOnlineExamShareToken,
+  verifyOnlineExamShareToken,
+  verifyPublicAttemptAccessToken,
+} from "./public-access";
+import {
   findOnlineExamDetail,
+  findPublicAttemptTx,
+  findPublicExamByShareTokenHash,
+  findPublicExamRosterStudentTx,
   findStudentAssignedExamTx,
   listOnlineExamRows,
   listStudentAssignedOnlineExams,
@@ -28,11 +38,42 @@ import type {
 } from "./schemas";
 
 const SUBMISSION_GRACE_MS = 30_000; // 30s network grace for attempts started before deadline
+// Keep a small clock-skew margin on top of the deadline so a token never
+// expires between the final save and the submit request.
+const ACCESS_TOKEN_CLOCK_SKEW_MS = 5 * 60_000;
+// A submitted attempt keeps a read-only status token for long enough to see a
+// grade the teacher releases after the window closes.
+const SUBMITTED_ACCESS_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60_000;
 
 export const EXAM_HONESTY_BOUNDARY_KEY = "Academics.onlineExams.honestyBoundaryNotice";
 
 type RequestContext = { requestId?: string; ipHash?: string | null };
 const contextId = (request?: RequestContext) => request?.requestId ?? newRequestId();
+
+function buildExamSharePath(token: string) {
+  return `/exam/${token}`;
+}
+
+function examShareLink(exam: {
+  id: string;
+  workspaceId: string;
+  shareTokenCreatedAt: Date | null;
+}) {
+  if (!exam.shareTokenCreatedAt) {
+    return { hasShareLink: false, shareToken: null, shareUrl: null, shareTokenCreatedAt: null };
+  }
+  const { token } = createShareTokenForExam({
+    workspaceId: exam.workspaceId,
+    examId: exam.id,
+    issuedAt: exam.shareTokenCreatedAt,
+  });
+  return {
+    hasShareLink: true,
+    shareToken: token,
+    shareUrl: buildExamSharePath(token),
+    shareTokenCreatedAt: exam.shareTokenCreatedAt.toISOString(),
+  };
+}
 
 function serializeQuestionOptions(question: ExamQuestionInput): QuestionOption[] {
   if (question.questionType === "mcq_single") {
@@ -84,6 +125,8 @@ export async function listOnlineExams(scope: Scope, query: ExamsQuery) {
           ) / 100
         : null;
 
+    const share = examShareLink(exam);
+
     return {
       id: exam.id,
       groupId: exam.groupId,
@@ -100,6 +143,10 @@ export async function listOnlineExams(scope: Scope, query: ExamsQuery) {
       maxAttempts: exam.maxAttempts,
       resultVisibility: exam.resultVisibility,
       resultsPublishedAt: exam.resultsPublishedAt?.toISOString() ?? null,
+      hasShareLink: share.hasShareLink,
+      shareToken: share.shareToken,
+      shareUrl: share.shareUrl,
+      shareTokenCreatedAt: share.shareTokenCreatedAt,
       maxScore,
       questionCount: exam.questions.length,
       assignedStudents: exam.studentAssignments.map(({ student }) => ({
@@ -215,6 +262,9 @@ export async function createOnlineExam(
       },
     });
 
+    // The parent row uses scalar foreign keys, so the child rows are inserted
+    // separately. Prisma selects an unchecked create for a scalar workspaceId,
+    // and that input type cannot carry nested relation writes.
     const created = await tx.onlineExam.create({
       data: {
         id: examId,
@@ -233,33 +283,6 @@ export async function createOnlineExam(
         resultVisibility: input.resultVisibility,
         maxScore,
         createdByUserId: scope.actorUserId,
-        studentAssignments:
-          input.assignmentScope === "selected_students"
-            ? {
-                createMany: {
-                  data: input.studentIds.map((studentId) => ({
-                    workspaceId: scope.workspaceId,
-                    studentId,
-                  })),
-                },
-              }
-            : undefined,
-        questions: {
-          create: input.questions.map((question, index) => ({
-            id: newUuidV7(),
-            workspaceId: scope.workspaceId,
-            orderIndex: index + 1,
-            questionType: question.questionType,
-            prompt: question.prompt,
-            topic: question.topic ?? null,
-            optionsJson: serializeQuestionOptions(question),
-            correctAnswerJson: serializeCorrectAnswer(question),
-            explanation: question.explanation ?? null,
-            points: question.points,
-            autoGradable:
-              question.questionType === "essay" ? false : question.autoGradable,
-          })),
-        },
       },
       select: {
         id: true,
@@ -268,6 +291,33 @@ export async function createOnlineExam(
         status: true,
         maxScore: true,
       },
+    });
+
+    if (input.assignmentScope === "selected_students") {
+      await tx.onlineExamStudentAssignment.createMany({
+        data: input.studentIds.map((studentId) => ({
+          workspaceId: scope.workspaceId,
+          examId,
+          studentId,
+        })),
+      });
+    }
+
+    await tx.onlineExamQuestion.createMany({
+      data: input.questions.map((question, index) => ({
+        id: newUuidV7(),
+        workspaceId: scope.workspaceId,
+        examId,
+        orderIndex: index + 1,
+        questionType: question.questionType,
+        prompt: question.prompt,
+        topic: question.topic ?? null,
+        optionsJson: serializeQuestionOptions(question),
+        correctAnswerJson: serializeCorrectAnswer(question),
+        explanation: question.explanation ?? null,
+        points: question.points,
+        autoGradable: question.questionType === "essay" ? false : question.autoGradable,
+      })),
     });
 
     await writeAuditEvent(tx, {
@@ -323,6 +373,8 @@ export async function previewOnlineExamForTeacher(
     });
   });
 
+  const share = examShareLink(exam);
+
   return {
     isTeacherPreview: true as const,
     exam: {
@@ -338,6 +390,10 @@ export async function previewOnlineExamForTeacher(
       maxAttempts: exam.maxAttempts,
       resultVisibility: exam.resultVisibility,
       maxScore: Number(exam.maxScore),
+      hasShareLink: share.hasShareLink,
+      shareToken: share.shareToken,
+      shareUrl: share.shareUrl,
+      shareTokenCreatedAt: share.shareTokenCreatedAt,
       honestyBoundaryKey: EXAM_HONESTY_BOUNDARY_KEY,
       questions: exam.questions.map((q) => ({
         id: q.id,
@@ -380,14 +436,32 @@ export async function updateOnlineExamLifecycle(
       if (exam.availableUntil <= now) {
         throw new AppError("CONFLICT", { messageKey: "errors.examWindowInPast" });
       }
+
+      // A published online exam always has one shareable link. The token is
+      // derived from the workspace, exam, and issue time, and only its hash is
+      // persisted, so the plaintext never has to be stored or logged.
+      const shareIssuedAt = exam.shareTokenCreatedAt ?? now;
+      const share = createShareTokenForExam({
+        workspaceId: scope.workspaceId,
+        examId: exam.id,
+        issuedAt: shareIssuedAt,
+      });
+
       const updated = await tx.onlineExam.update({
         where: { id: exam.id },
         data: {
           status: "published",
           publishedAt: exam.publishedAt ?? now,
           closedAt: null,
+          shareTokenHash: exam.shareTokenCreatedAt ? exam.shareTokenHash : share.tokenHash,
+          shareTokenCreatedAt: shareIssuedAt,
         },
-        select: { id: true, status: true, publishedAt: true },
+        select: {
+          id: true,
+          status: true,
+          publishedAt: true,
+          shareTokenCreatedAt: true,
+        },
       });
       await writeAuditEvent(tx, {
         workspaceId: scope.workspaceId,
@@ -404,7 +478,11 @@ export async function updateOnlineExamLifecycle(
         requestId: contextId(request),
         ipHash: request?.ipHash ?? null,
       });
-      return updated;
+      return {
+        ...updated,
+        shareToken: share.token,
+        shareUrl: buildExamSharePath(share.token),
+      };
     }
 
     if (input.action === "close") {
@@ -1315,6 +1393,659 @@ export async function submitStudentOnlineExamAttempt(
     });
 
     const resultsReleased = canStudentSeeExamResults({
+      resultVisibility: exam.resultVisibility,
+      resultsPublishedAt: exam.resultsPublishedAt,
+      availableUntil: exam.availableUntil,
+      attemptStatus: updatedAttempt.status,
+      now,
+    });
+
+    return {
+      alreadySubmitted: false,
+      attempt: {
+        id: updatedAttempt.id,
+        status: updatedAttempt.status,
+        submittedAt: updatedAttempt.submittedAt?.toISOString() ?? now.toISOString(),
+        resultsReleased,
+        autoScore: resultsReleased ? Number(updatedAttempt.autoScore) : null,
+        totalScore:
+          resultsReleased && updatedAttempt.totalScore !== null
+            ? Number(updatedAttempt.totalScore)
+            : null,
+      },
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Phone-identified public exam flow (`F-P3-01`)
+//
+// The shared link is the capability. A student proves only that their phone
+// number belongs to a student already assigned to this exam in this workspace.
+// There is no student account, password, or OTP, and the public routes never
+// disclose whether a phone number exists in another workspace.
+// ---------------------------------------------------------------------------
+
+function canPublicStudentSeeExamResults(input: {
+  resultVisibility: "after_manual_publish" | "immediate_after_submit" | "after_window_close";
+  resultsPublishedAt: Date | null;
+  availableUntil: Date;
+  attemptStatus: "in_progress" | "submitted" | "manual_pending" | "graded" | "expired";
+  now: Date;
+}): boolean {
+  if (input.attemptStatus === "in_progress" || input.attemptStatus === "expired") {
+    return false;
+  }
+  if (input.resultsPublishedAt !== null) {
+    return true;
+  }
+  if (input.resultVisibility === "immediate_after_submit") {
+    // Mode 1: the objective score is released immediately. Manual questions
+    // remain pending and are shown separately rather than being folded into a
+    // final score that has not been graded.
+    return input.attemptStatus === "graded" || input.attemptStatus === "manual_pending";
+  }
+  if (input.resultVisibility === "after_window_close") {
+    return input.now.getTime() > input.availableUntil.getTime() && input.attemptStatus === "graded";
+  }
+  // Mode 2 (default): wait for the teacher to explicitly publish results.
+  return false;
+}
+
+function publicActiveAttemptAccessExpiry(deadlineAt: Date, now: Date): Date {
+  return new Date(
+    Math.max(
+      deadlineAt.getTime() + SUBMISSION_GRACE_MS + ACCESS_TOKEN_CLOCK_SKEW_MS,
+      now.getTime() + ACCESS_TOKEN_CLOCK_SKEW_MS,
+    ),
+  );
+}
+
+function publicSubmittedAttemptAccessExpiry(availableUntil: Date, now: Date): Date {
+  return new Date(
+    Math.max(
+      now.getTime() + SUBMITTED_ACCESS_TOKEN_LIFETIME_MS,
+      availableUntil.getTime() + SUBMITTED_ACCESS_TOKEN_LIFETIME_MS,
+    ),
+  );
+}
+
+function publicExamQuestionPayload(question: {
+  id: string;
+  orderIndex: number;
+  questionType: string;
+  prompt: string;
+  optionsJson: unknown;
+  points: unknown;
+  autoGradable: boolean;
+}) {
+  return {
+    id: question.id,
+    orderIndex: question.orderIndex,
+    questionType: question.questionType,
+    prompt: question.prompt,
+    options: (question.optionsJson as QuestionOption[]) ?? [],
+    points: Number(question.points),
+    autoGradable: question.autoGradable,
+  };
+}
+
+function publicAttemptSummary(attempt: {
+  id: string;
+  attemptNumber: number;
+  status: string;
+  startedAt: Date;
+  deadlineAt: Date;
+  responses: Array<{ questionId: string; answerJson: unknown }>;
+}) {
+  return {
+    id: attempt.id,
+    attemptNumber: attempt.attemptNumber,
+    status: attempt.status,
+    startedAt: attempt.startedAt.toISOString(),
+    deadlineAt: attempt.deadlineAt.toISOString(),
+    responses: attempt.responses.map((response) => ({
+      questionId: response.questionId,
+      answer: response.answerJson,
+    })),
+  };
+}
+
+export async function getPublicExamByToken(token: string, now: Date = new Date()) {
+  const share = verifyOnlineExamShareToken(token);
+  const exam = await findPublicExamByShareTokenHash(hashOnlineExamShareToken(token));
+  if (
+    !exam ||
+    exam.id !== share.examId ||
+    exam.workspaceId !== share.workspaceId ||
+    now.getTime() < exam.availableFrom.getTime() ||
+    now.getTime() > exam.availableUntil.getTime()
+  ) {
+    throw new AppError("NOT_FOUND");
+  }
+
+  return {
+    exam: {
+      id: exam.id,
+      title: exam.title,
+      description: exam.description,
+      instructions: exam.instructions,
+      availableFrom: exam.availableFrom.toISOString(),
+      availableUntil: exam.availableUntil.toISOString(),
+      durationMinutes: exam.durationMinutes,
+      maxAttempts: exam.maxAttempts,
+      resultVisibility: exam.resultVisibility,
+      maxScore: Number(exam.maxScore),
+      honestyBoundaryKey: EXAM_HONESTY_BOUNDARY_KEY,
+      questions: exam.questions.map(publicExamQuestionPayload),
+    },
+  };
+}
+
+export async function identifyPublicExamStudent(
+  token: string,
+  phoneE164: string,
+  request?: RequestContext,
+  now: Date = new Date(),
+) {
+  const share = verifyOnlineExamShareToken(token);
+
+  return withScope({ workspaceId: share.workspaceId }, async (tx) => {
+    const exam = await tx.onlineExam.findFirst({
+      where: {
+        id: share.examId,
+        workspaceId: share.workspaceId,
+        shareTokenHash: hashOnlineExamShareToken(token),
+        status: "published",
+      },
+      select: {
+        id: true,
+        workspaceId: true,
+        title: true,
+        availableFrom: true,
+        availableUntil: true,
+        durationMinutes: true,
+        maxAttempts: true,
+        maxScore: true,
+        resultVisibility: true,
+        resultsPublishedAt: true,
+      },
+    });
+
+    if (
+      !exam ||
+      now.getTime() < exam.availableFrom.getTime() ||
+      now.getTime() > exam.availableUntil.getTime()
+    ) {
+      throw new AppError("NOT_FOUND");
+    }
+
+    const candidates = await findPublicExamRosterStudentTx(tx, {
+      workspaceId: exam.workspaceId,
+      examId: exam.id,
+      phoneE164,
+    });
+
+    // One phone number must identify exactly one assigned student. When zero or
+    // several students match, the response is the same neutral "not available".
+    if (candidates.length !== 1) {
+      throw new AppError("NOT_FOUND");
+    }
+    const student = candidates[0]!;
+
+    await tx.onlineExamAttempt.updateMany({
+      where: {
+        workspaceId: exam.workspaceId,
+        examId: exam.id,
+        studentId: student.id,
+        status: "in_progress",
+        deadlineAt: { lt: now },
+      },
+      data: { status: "expired" },
+    });
+
+    const attempts = await tx.onlineExamAttempt.findMany({
+      where: {
+        workspaceId: exam.workspaceId,
+        examId: exam.id,
+        studentId: student.id,
+      },
+      orderBy: { attemptNumber: "asc" },
+      include: { responses: true },
+    });
+
+    const activeAttempt = attempts.find(
+      (attempt) =>
+        attempt.status === "in_progress" && now.getTime() <= attempt.deadlineAt.getTime(),
+    );
+    if (activeAttempt) {
+      return {
+        studentName: `${student.firstName} ${student.lastName}`.trim(),
+        alreadySubmitted: false,
+        accessToken: createPublicAttemptAccessToken({
+          workspaceId: exam.workspaceId,
+          examId: exam.id,
+          studentId: student.id,
+          attemptId: activeAttempt.id,
+          now,
+          expiresAt: publicActiveAttemptAccessExpiry(activeAttempt.deadlineAt, now),
+        }),
+        attempt: publicAttemptSummary(activeAttempt),
+      };
+    }
+
+    if (attempts.length >= exam.maxAttempts) {
+      // The student has used every permitted attempt. A fresh phone check still
+      // returns their latest submission (without answers), so they can see a
+      // grade the teacher releases later without a student account.
+      const latest = attempts[attempts.length - 1]!;
+      const resultsReleased = canPublicStudentSeeExamResults({
+        resultVisibility: exam.resultVisibility,
+        resultsPublishedAt: exam.resultsPublishedAt,
+        availableUntil: exam.availableUntil,
+        attemptStatus: latest.status,
+        now,
+      });
+      return {
+        studentName: `${student.firstName} ${student.lastName}`.trim(),
+        alreadySubmitted: true,
+        accessToken: createPublicAttemptAccessToken({
+          workspaceId: exam.workspaceId,
+          examId: exam.id,
+          studentId: student.id,
+          attemptId: latest.id,
+          now,
+          expiresAt: publicSubmittedAttemptAccessExpiry(exam.availableUntil, now),
+        }),
+        attempt: {
+          ...publicAttemptSummary(latest),
+          resultsReleased,
+          autoScore: resultsReleased ? Number(latest.autoScore) : null,
+          totalScore:
+            resultsReleased && latest.totalScore !== null ? Number(latest.totalScore) : null,
+          maxScore: Number(exam.maxScore),
+        },
+      };
+    }
+
+    const attemptNumber = attempts.length + 1;
+    const durationDeadline = new Date(now.getTime() + exam.durationMinutes * 60_000);
+    const deadlineAt =
+      durationDeadline.getTime() < exam.availableUntil.getTime()
+        ? durationDeadline
+        : exam.availableUntil;
+    const attemptId = newUuidV7();
+    const created = await tx.onlineExamAttempt.create({
+      data: {
+        id: attemptId,
+        workspaceId: exam.workspaceId,
+        examId: exam.id,
+        studentId: student.id,
+        attemptNumber,
+        status: "in_progress",
+        startedAt: now,
+        deadlineAt,
+      },
+      include: { responses: true },
+    });
+
+    await writeAuditEvent(tx, {
+      workspaceId: exam.workspaceId,
+      actorUserId: null,
+      actorDisplayName: "student (phone identified)",
+      actorType: "system",
+      entityType: "online_exam_attempt",
+      entityId: attemptId,
+      action: "exam.attempt_started",
+      diff: {
+        examId: exam.id,
+        studentId: student.id,
+        attemptNumber,
+        deadlineAt: deadlineAt.toISOString(),
+      },
+      requestId: contextId(request),
+      ipHash: request?.ipHash ?? null,
+    });
+
+    return {
+      studentName: `${student.firstName} ${student.lastName}`.trim(),
+      alreadySubmitted: false,
+      accessToken: createPublicAttemptAccessToken({
+        workspaceId: exam.workspaceId,
+        examId: exam.id,
+        studentId: student.id,
+        attemptId,
+        now,
+        expiresAt: publicActiveAttemptAccessExpiry(deadlineAt, now),
+      }),
+      attempt: publicAttemptSummary(created),
+    };
+  });
+}
+
+function assertPublicAttemptAccess(token: string, accessToken: string, now: Date) {
+  const share = verifyOnlineExamShareToken(token);
+  const access = verifyPublicAttemptAccessToken(accessToken, now);
+  if (access.workspaceId !== share.workspaceId || access.examId !== share.examId) {
+    throw new AppError("UNAUTHORIZED");
+  }
+  return { share, access };
+}
+
+export async function getPublicExamAttemptStatus(
+  token: string,
+  accessToken: string,
+  now: Date = new Date(),
+) {
+  const { share, access } = assertPublicAttemptAccess(token, accessToken, now);
+
+  return withScope({ workspaceId: share.workspaceId }, async (tx) => {
+    const attempt = await findPublicAttemptTx(tx, {
+      workspaceId: share.workspaceId,
+      examId: access.examId,
+      attemptId: access.attemptId,
+      studentId: access.studentId,
+    });
+    if (!attempt) throw new AppError("NOT_FOUND");
+
+    const resultsReleased = canPublicStudentSeeExamResults({
+      resultVisibility: attempt.exam.resultVisibility,
+      resultsPublishedAt: attempt.exam.resultsPublishedAt,
+      availableUntil: attempt.exam.availableUntil,
+      attemptStatus: attempt.status,
+      now,
+    });
+
+    return {
+      status: attempt.status,
+      resultsReleased,
+      autoScore: resultsReleased ? Number(attempt.autoScore) : null,
+      totalScore:
+        resultsReleased && attempt.totalScore !== null ? Number(attempt.totalScore) : null,
+      maxScore: Number(attempt.exam.maxScore),
+    };
+  });
+}
+
+export async function savePublicExamResponses(
+  token: string,
+  accessToken: string,
+  input: SaveStudentExamResponsesInput,
+  _request?: RequestContext,
+  now: Date = new Date(),
+) {
+  const { share, access } = assertPublicAttemptAccess(token, accessToken, now);
+
+  return withScope({ workspaceId: share.workspaceId }, async (tx) => {
+    const attempt = await findPublicAttemptTx(tx, {
+      workspaceId: share.workspaceId,
+      examId: access.examId,
+      attemptId: access.attemptId,
+      studentId: access.studentId,
+    });
+    if (!attempt) throw new AppError("NOT_FOUND");
+
+    if (attempt.status !== "in_progress") {
+      throw new AppError("CONFLICT", { messageKey: "errors.examAttemptAlreadySubmitted" });
+    }
+    if (
+      attempt.exam.status !== "published" ||
+      now.getTime() < attempt.exam.availableFrom.getTime() ||
+      now.getTime() > attempt.deadlineAt.getTime() + SUBMISSION_GRACE_MS
+    ) {
+      throw new AppError("CONFLICT", { messageKey: "errors.examAttemptDeadlinePassed" });
+    }
+
+    const validQuestionIds = new Set(attempt.exam.questions.map((question) => question.id));
+    for (const item of input.responses) {
+      if (!validQuestionIds.has(item.questionId)) {
+        throw new AppError("VALIDATION_FAILED", {
+          fields: { responses: ["unknownQuestionId"] },
+        });
+      }
+      await tx.onlineExamResponse.upsert({
+        where: {
+          attemptId_questionId: {
+            attemptId: attempt.id,
+            questionId: item.questionId,
+          },
+        },
+        create: {
+          id: newUuidV7(),
+          workspaceId: share.workspaceId,
+          attemptId: attempt.id,
+          questionId: item.questionId,
+          answerJson: item.answer,
+          savedAt: now,
+        },
+        update: {
+          answerJson: item.answer,
+          savedAt: now,
+        },
+      });
+    }
+
+    return {
+      attemptId: attempt.id,
+      savedCount: input.responses.length,
+      savedAt: now.toISOString(),
+    };
+  });
+}
+
+export async function submitPublicExamAttempt(
+  token: string,
+  accessToken: string,
+  input: SaveStudentExamResponsesInput,
+  request?: RequestContext,
+  now: Date = new Date(),
+) {
+  const { share, access } = assertPublicAttemptAccess(token, accessToken, now);
+
+  return withScope({ workspaceId: share.workspaceId }, async (tx) => {
+    const attempt = await findPublicAttemptTx(tx, {
+      workspaceId: share.workspaceId,
+      examId: access.examId,
+      attemptId: access.attemptId,
+      studentId: access.studentId,
+    });
+    if (!attempt) throw new AppError("NOT_FOUND");
+    const exam = attempt.exam;
+
+    if (attempt.status === "in_progress" && now.getTime() > attempt.deadlineAt.getTime()) {
+      await tx.onlineExamAttempt.update({
+        where: { id: attempt.id },
+        data: { status: "expired" },
+      });
+      return {
+        alreadySubmitted: true,
+        attempt: {
+          id: attempt.id,
+          status: "expired",
+          submittedAt: attempt.submittedAt?.toISOString() ?? now.toISOString(),
+          resultsReleased: false,
+          autoScore: null,
+          totalScore: null,
+        },
+      };
+    }
+
+    if (attempt.status !== "in_progress") {
+      const resultsReleased = canPublicStudentSeeExamResults({
+        resultVisibility: exam.resultVisibility,
+        resultsPublishedAt: exam.resultsPublishedAt,
+        availableUntil: exam.availableUntil,
+        attemptStatus: attempt.status,
+        now,
+      });
+      return {
+        alreadySubmitted: true,
+        attempt: {
+          id: attempt.id,
+          status: attempt.status,
+          submittedAt: attempt.submittedAt?.toISOString() ?? now.toISOString(),
+          resultsReleased,
+          autoScore: resultsReleased ? Number(attempt.autoScore) : null,
+          totalScore:
+            resultsReleased && attempt.totalScore !== null ? Number(attempt.totalScore) : null,
+        },
+      };
+    }
+
+    if (exam.status !== "published" || now.getTime() < exam.availableFrom.getTime()) {
+      throw new AppError("CONFLICT", { messageKey: "errors.examWindowClosed" });
+    }
+    if (now.getTime() > attempt.deadlineAt.getTime() + SUBMISSION_GRACE_MS) {
+      throw new AppError("CONFLICT", { messageKey: "errors.examAttemptDeadlinePassed" });
+    }
+
+    const answerMap = new Map<string, unknown>();
+    for (const existing of attempt.responses) {
+      answerMap.set(existing.questionId, existing.answerJson);
+    }
+    const validQuestionIds = new Set(exam.questions.map((question) => question.id));
+    for (const incoming of input.responses) {
+      if (!validQuestionIds.has(incoming.questionId)) {
+        throw new AppError("VALIDATION_FAILED", {
+          fields: { responses: ["unknownQuestionId"] },
+        });
+      }
+      answerMap.set(incoming.questionId, incoming.answer);
+    }
+
+    const evaluation = evaluateExamResponses(
+      exam.questions.map((question) => ({
+        id: question.id,
+        questionType: question.questionType,
+        points: Number(question.points),
+        autoGradable: question.autoGradable,
+        correctAnswerJson: question.correctAnswerJson,
+      })),
+      answerMap,
+    );
+
+    const nextStatus = evaluation.hasManualPending ? "manual_pending" : "graded";
+    const updateResult = await tx.onlineExamAttempt.updateMany({
+      where: { id: attempt.id, status: "in_progress" },
+      data: {
+        status: nextStatus,
+        submittedAt: now,
+        submissionIdempotencyKey: input.idempotencyKey ?? null,
+        autoScore: evaluation.autoScore,
+        totalScore: evaluation.totalScore,
+        gradedAt: nextStatus === "graded" ? now : null,
+      },
+    });
+
+    if (updateResult.count === 0) {
+      const freshAttempt = await tx.onlineExamAttempt.findUnique({
+        where: { id: attempt.id },
+        select: {
+          id: true,
+          status: true,
+          submittedAt: true,
+          autoScore: true,
+          totalScore: true,
+        },
+      });
+      if (!freshAttempt) throw new AppError("NOT_FOUND");
+      const resultsReleased = canPublicStudentSeeExamResults({
+        resultVisibility: exam.resultVisibility,
+        resultsPublishedAt: exam.resultsPublishedAt,
+        availableUntil: exam.availableUntil,
+        attemptStatus: freshAttempt.status,
+        now,
+      });
+      return {
+        alreadySubmitted: true,
+        attempt: {
+          id: freshAttempt.id,
+          status: freshAttempt.status,
+          submittedAt: freshAttempt.submittedAt?.toISOString() ?? now.toISOString(),
+          resultsReleased,
+          autoScore: resultsReleased ? Number(freshAttempt.autoScore) : null,
+          totalScore:
+            resultsReleased && freshAttempt.totalScore !== null
+              ? Number(freshAttempt.totalScore)
+              : null,
+        },
+      };
+    }
+
+    for (const questionEvaluation of evaluation.perQuestion) {
+      const answerJson = (answerMap.get(questionEvaluation.questionId) ?? {}) as object;
+      await tx.onlineExamResponse.upsert({
+        where: {
+          attemptId_questionId: {
+            attemptId: attempt.id,
+            questionId: questionEvaluation.questionId,
+          },
+        },
+        create: {
+          id: newUuidV7(),
+          workspaceId: share.workspaceId,
+          attemptId: attempt.id,
+          questionId: questionEvaluation.questionId,
+          answerJson,
+          isCorrect: questionEvaluation.isCorrect,
+          autoAwardedPoints: questionEvaluation.autoAwardedPoints,
+          savedAt: now,
+        },
+        update: {
+          answerJson,
+          isCorrect: questionEvaluation.isCorrect,
+          autoAwardedPoints: questionEvaluation.autoAwardedPoints,
+          savedAt: now,
+        },
+      });
+    }
+
+    const updatedAttempt = await tx.onlineExamAttempt.findUnique({
+      where: { id: attempt.id },
+      select: {
+        id: true,
+        status: true,
+        submittedAt: true,
+        autoScore: true,
+        totalScore: true,
+      },
+    });
+    if (!updatedAttempt) {
+      throw new AppError("NOT_FOUND", { messageKey: "errors.notFound" });
+    }
+
+    if (nextStatus === "graded" && evaluation.totalScore !== null) {
+      await syncScoreToLinkedAssessmentTx(tx, {
+        workspaceId: share.workspaceId,
+        assessmentId: exam.assessmentId,
+        studentId: access.studentId,
+        score: evaluation.totalScore,
+        actorUserId: exam.createdByUserId,
+        allowDowngrade: false,
+      });
+    }
+
+    await writeAuditEvent(tx, {
+      workspaceId: share.workspaceId,
+      actorUserId: null,
+      actorDisplayName: "student (phone identified)",
+      actorType: "system",
+      entityType: "online_exam_attempt",
+      entityId: attempt.id,
+      action: "exam.attempt_submitted",
+      diff: {
+        examId: exam.id,
+        studentId: access.studentId,
+        attemptNumber: attempt.attemptNumber,
+        status: nextStatus,
+        autoScore: evaluation.autoScore,
+        totalScore: evaluation.totalScore,
+      },
+      requestId: contextId(request),
+      ipHash: request?.ipHash ?? null,
+    });
+
+    const resultsReleased = canPublicStudentSeeExamResults({
       resultVisibility: exam.resultVisibility,
       resultsPublishedAt: exam.resultsPublishedAt,
       availableUntil: exam.availableUntil,
