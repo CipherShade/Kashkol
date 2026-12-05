@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { disconnectDb } from "@/lib/db/client";
 import { withScope } from "@/lib/db/scope";
-import type { BillingConfigView } from "@/modules/billing/repository";
+import { type BillingConfigView, getActiveBillingConfig } from "@/modules/billing/repository";
 import { runBillingCycleForWorkspace } from "@/modules/billing/service";
 import { countStudentLinkedRecords } from "@/modules/students/repository";
 import { deleteStudent } from "@/modules/students/service";
@@ -185,5 +185,13 @@ describe("billing qualification against stored attendance (ADR-0051)", () => {
     expect(charges[0]?.amountMinor).toBe(99);
     expect((await countStudentLinkedRecords(scope, studentId)).attendanceCount).toBe(2);
     await expect(deleteStudent(scope, studentId)).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+});
+
+describe("billing configuration rate (ADR-0056)", () => {
+  it("uses 499 piastres (4.99 EGP) per qualifying student by default", async () => {
+    const config = await getActiveBillingConfig();
+    expect(config.rateMinor).toBe(499);
+    expect(config.currency).toBe("EGP");
   });
 });

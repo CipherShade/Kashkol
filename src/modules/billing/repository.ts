@@ -152,7 +152,7 @@ export async function appendBillingConfigVersionTx(
   const config = await tx.billingConfig.create({
     data: {
       version: (latest?.version ?? 0) + 1,
-      rateMinor: 99,
+      rateMinor: 499,
       minimumInvoiceMinor: input.thresholdMinor,
       currency: "EGP",
       billingTimezone: "Africa/Cairo",

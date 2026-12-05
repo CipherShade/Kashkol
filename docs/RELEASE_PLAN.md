@@ -267,14 +267,14 @@ without a third party, M3 is split:
    outage degrades to "unavailable" with no broken player.
 3. Admin console: metadata only by default; break-glass grant is time-boxed, bannered in the tenant
    UI, and visible to the workspace owner in their Activity Log.
-4. Billing: the admin-triggered cycle charges 99 piastres per distinct qualifying student per
+4. Billing: the admin-triggered cycle charges 499 piastres (4.99 EGP) per distinct qualifying student per
    `Africa/Cairo` calendar month from workspace activation, with two qualifying sessions inside a
    rolling 30-day window that includes the billed month (`ADR-0051`); invoices and line items are
    immutable, the ledger is append-only and idempotent, and balances below the versioned
    `5000`-piastre threshold carry forward. Manual InstaPay submissions reach `under_review` without
    crediting; the screenshot sent to `+201004574178` is evidence only and explicit administrator
    approval alone credits the ledger. No paid tier, quota, feature gate, or payment-status write
-   block exists (`ADR-0045`–`ADR-0051`).
+   block exists (`ADR-0045`–`ADR-0051`; usage rate amended by `ADR-0056`).
 5. Scale: budgets hold at 10× the seed dataset; the load test report is attached to the release.
 6. Restore drill and backup verification passed for the release cycle.
 7. Forms: create → edit draft → publish → submit → read responses verified by an integration test;

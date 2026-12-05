@@ -1,6 +1,6 @@
 # Kashkol — Status
 
-**Date:** 2026-11-28 · **Status:** Usage-based platform billing, free/unlimited teacher access, first-class billing exemptions, the audited remediation of F1–F21, the second-audit follow-up, the residual hardening, and the owner's final billing decisions are implemented (`ADR-0045`–`ADR-0051`); the public landing copy was simplified and its payment-assurance paragraphs removed under `ADR-0054` and `ADR-0055`. Teacher accounts are free with unlimited students and all features; 99 piastres per distinct qualifying student whose two qualifying sessions fall within a rolling 30-day period that includes a session in the billed `Africa/Cairo` month, from workspace activation, is recorded in an append-only ledger with immutable invoices and a manual InstaPay submission/review flow. Teachers send transaction screenshots to `+201004574178` for explicit administrator approval. Corrections are signed credits and reversals; invoices are never rewritten. `/app/billing` is teacher owner-only, `/platform-admin/billing` provides narrow verification, exemptions, evidence, adjustments, release/recovery and the admin-triggered cycle, and `/subscribe` plus the subscription panel are removed; `/app/payments` remains the separate owner-only session-receipt surface. Owner-only collected session earnings, the private status page and physical removal of legacy workspace money storage remain in force (`ADR-0041`–`ADR-0044`). Gate results from this run: lint, typecheck, `npm test` (630 unit tests across 92 files plus 36 UI tests across 5 files), `npm run test:ui` (36/5), `npm run test:integration` (185 across 32 files), build with `NEXT_BUILD_WORKERS=1`, `db:validate`, `db:status` (59 migrations, current), and `git diff --check` all pass. Passing gates are not approval or production readiness. Phase: M1/M2 core + P3 learning media, online assessments, forms, billing, and operational workflows
+**Date:** 2026-12-05 · **Status:** Usage-based platform billing, free/unlimited teacher access, first-class billing exemptions, the audited remediation of F1–F21, the second-audit follow-up, the residual hardening, and the owner's final billing decisions are implemented (`ADR-0045`–`ADR-0051`); the public landing copy was simplified and its payment-assurance paragraphs removed under `ADR-0054` and `ADR-0055`, and the usage rate was raised to 499 piastres (4.99 EGP) by `ADR-0056`. Teacher accounts are free with unlimited students and all features; 499 piastres (4.99 EGP) per distinct qualifying student whose two qualifying sessions fall within a rolling 30-day period that includes a session in the billed `Africa/Cairo` month, from workspace activation, is recorded in an append-only ledger with immutable invoices and a manual InstaPay submission/review flow. Teachers send transaction screenshots to `+201004574178` for explicit administrator approval. Corrections are signed credits and reversals; invoices are never rewritten. `/app/billing` is teacher owner-only, `/platform-admin/billing` provides narrow verification, exemptions, evidence, adjustments, release/recovery and the admin-triggered cycle, and `/subscribe` plus the subscription panel are removed; `/app/payments` remains the separate owner-only session-receipt surface. Owner-only collected session earnings, the private status page and physical removal of legacy workspace money storage remain in force (`ADR-0041`–`ADR-0044`). Gate results from the 2026-11-28 run: lint, typecheck, `npm test` (630 unit tests across 92 files plus 36 UI tests across 5 files), `npm run test:ui` (36/5), `npm run test:integration` (185 across 32 files), build with `NEXT_BUILD_WORKERS=1`, `db:validate`, `db:status` (59 migrations, current), and `git diff --check` all pass. Passing gates are not approval or production readiness. Phase: M1/M2 core + P3 learning media, online assessments, forms, billing, and operational workflows
 
 ---
 
@@ -14,6 +14,24 @@ and settings, the server-enforced role and permission model, the portal-link aut
 audit infrastructure, the core domain schema with Arabic search indexes, the bilingual shell,
 health/readiness probes, the route registry, and the project-rule checks.
 
+### 1.0 Platform usage rate raised to 4.99 EGP on 2026-12-05 — `ADR-0056`
+
+- **Rate:** `billing_config` now appends an authoritative version with `rate_minor = 499`
+  (4.99 EGP) per distinct qualifying student. The append-only migration copies the latest
+  threshold, currency, timezone, InstaPay details, and QR key; existing snapshots and invoices keep
+  the rate they were created under. `appendBillingConfigVersionTx` also writes 499 piastres for new
+  admin-appended versions.
+- **Copy:** landing metadata, hero note, pricing card, mobile CTA, platform notice, billing rule,
+  and admin config note in `messages/en.json` and `messages/ar.json` now state 4.99 EGP /
+  ٤٫٩٩ جنيه. The worked example is 20 × 4.99 = 99.80 EGP / ٩٩٫٨٠ جنيه.
+- **Tests:** the landing test asserts the new bilingual amount, calculation, and CTA; an
+  integration test reads the active config and asserts 499 piastres; the concurrent-cycle test
+  asserts the charge equals the active rate instead of a hard-coded 99.
+- **Verification:** `npm run lint`, `npm run typecheck`, `npm test` (1114 unit tests across 95 files
+  plus 36 UI tests across 5 files), `npm run test:integration` (491 tests across 34 files, 1
+  skipped), `npm run build`, and `npm run db:deploy` (61 migrations, current) all pass. No schema
+  column, route, permission, dependency, or tenant query changed.
+
 ### 1.1 Completed on 2026-11-27 — usage-based billing and free access (`ADR-0045`, `ADR-0046`, `ADR-0047`)
 
 - **Surfaces:** `/app/billing` is owner-only (assistants denied) and `/platform-admin/billing`
@@ -23,8 +41,9 @@ health/readiness probes, the route registry, and the project-rule checks.
   leads to sign-in/verify-email.
 - **Rules:** all accounts are free and unlimited with no paid tiers, quotas, feature gates, or
   payment-status write blocks; only a genuine `suspended`/`deleted` workspace blocks writes. Usage is
-  99 piastres per distinct qualifying student per `Africa/Cairo` month from activation; `ADR-0051`
-  refined qualification to two qualifying `present`/`late` marks inside a rolling 30-day window that
+  499 piastres (4.99 EGP) per distinct qualifying student per `Africa/Cairo` month from activation
+  (`ADR-0056` sets the rate); `ADR-0051` refined qualification to two qualifying `present`/`late`
+  marks inside a rolling 30-day window that
   includes a session in the billed month (no absent, excused, cancelled, duplicate, or pre-activation
   attendance). Archival or deletion never removes earned qualification. The default `5000`-piastre
   threshold is versioned and admin-configurable; balances carry forward. The ledger is append-only,
@@ -2187,7 +2206,7 @@ fills in and signs the evidence table. No simulated camera result is claimed.
 | 3.1 | Online exams | `F-P3-01` passes | ☑ |
 | 3.2 | Recorded video through an external provider | `F-P3-02` passes, gated on `OQ-08` | ☑ |
 | 3.3 | Admin console: metadata only, break-glass access | `F-P3-03` passes; no bulk tenant export exists | ☑ |
-| 3.4 | Usage-based platform billing and free access | `F-P3-04` and `F28`: 99 piastres per qualifying student per Cairo month from activation, immutable invoices and append-only ledger, manual InstaPay verification, exemptions, audited credits/reversals, and free/unlimited access with no paid tiers or payment-status write blocks (`ADR-0045`–`ADR-0049`) | ☑ implemented (`ADR-0045`–`ADR-0049`); evidence in §1.1–§1.3 and §5.26–§5.27; second-audit follow-up done, no approval claimed |
+| 3.4 | Usage-based platform billing and free access | `F-P3-04` and `F28`: 499 piastres (4.99 EGP) per qualifying student per Cairo month from activation (`ADR-0056`), immutable invoices and append-only ledger, manual InstaPay verification, exemptions, audited credits/reversals, and free/unlimited access with no paid tiers or payment-status write blocks (`ADR-0045`–`ADR-0049`) | ☑ implemented (`ADR-0045`–`ADR-0049`); evidence in §1.1–§1.3 and §5.26–§5.27; second-audit follow-up done, no approval claimed |
 | 3.5 | Scale, performance, and reliability hardening | `F-P3-05` passes; the budgets in `ARCHITECTURE.md` §21 are met with evidence | ☐ |
 | 3.6 | Rich notification channels | `F-P3-06` passes; every channel states only what it can observe | ☐ |
 | 3.7 | Advanced reporting and academic-year handling | `F-P3-07` passes | ☐ |

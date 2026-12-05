@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
-This directory holds the Architecture Decision Records (ADRs) for Kashkol. As of 2026-11-28 it
-contains 55 ADRs plus this index.
+This directory holds the Architecture Decision Records (ADRs) for Kashkol. As of 2026-12-05 it
+contains 56 ADRs plus this index.
 
 An ADR captures a decision that is **expensive to reverse** and that a future engineer would
 otherwise have to re-derive from the code. Anything that can be changed in an afternoon without
@@ -67,7 +67,7 @@ Every ADR uses the same sections:
 | [0042](0042-private-shell-and-no-truth-slogan.md) | Private readiness page and no truth slogan | Accepted (2026-11-25) | M0–M2 |
 | [0043](0043-remove-legacy-money-storage.md) | Physical removal of legacy workspace money storage | Accepted (superseded in part by ADR-0045/0046 for platform billing, 2026-11-27) | M2 |
 | [0044](0044-teacher-platform-landing-reference.md) | Teacher-platform landing reference with labelled sample visuals | Accepted (superseded in part by ADR-0045/0046 for pricing and routes, 2026-11-27) | M0 |
-| [0045](0045-usage-based-platform-billing.md) | Usage-based platform billing with a manual InstaPay ledger | Accepted (approved 2026-11-27) | M3b |
+| [0045](0045-usage-based-platform-billing.md) | Usage-based platform billing with a manual InstaPay ledger | Accepted (approved 2026-11-27; rate superseded in part by ADR-0056, 2026-12-05) | M3b |
 | [0046](0046-free-unlimited-teacher-access.md) | Free, unlimited teacher access | Accepted (approved 2026-11-27) | M1–M3 |
 | [0047](0047-billing-exemptions-and-admin-verification.md) | Billing exemptions and narrow platform-admin billing access | Accepted (approved 2026-11-27; superseded in part by ADR-0048 for retroactive credits) | M3b |
 | [0048](0048-billing-remediation-credits-and-reference-recovery.md) | Billing remediation credits and reference recovery | Accepted (remediation decision, 2026-11-28) | M3b |
@@ -76,8 +76,9 @@ Every ADR uses the same sections:
 | [0051](0051-final-billing-decisions.md) | Final billing decisions for OQ-23, OQ-24 and OQ-25 | Accepted (final product-owner decisions, 2026-11-28) | M3b |
 | [0052](0052-required-teacher-phone-at-signup.md) | Required teacher phone at account creation | Accepted (product-owner decision, 2026-11-28) | M0 |
 | [0053](0053-interactive-labelled-landing-preview.md) | Interactive labelled landing preview | Accepted (product-owner request, 2026-11-28; supersedes ADR-0044 static hero only) | M0 |
-| [0054](0054-simplified-public-landing-billing-copy.md) | Simplified public landing billing copy | Accepted (product-owner request, 2026-11-28; supersedes ADR-0044 public wording only) | M0 |
+| [0054](0054-simplified-public-landing-billing-copy.md) | Simplified public landing billing copy | Accepted (product-owner request, 2026-11-28; supersedes ADR-0044 public wording only; rate wording superseded in part by ADR-0056) | M0 |
 | [0055](0055-remove-landing-payment-assurance-copy.md) | Remove landing pricing payment-assurance copy | Accepted (product-owner request, 2026-11-29; supersedes ADR-0054 public payment footnotes only) | M0 |
+| [0056](0056-platform-usage-rate-499.md) | Platform usage rate of 4.99 EGP per qualifying student | Accepted (product-owner decision, 2026-12-05; supersedes ADR-0045 item 4 rate only) | M3b |
 
 ## Conventions
 
@@ -146,3 +147,4 @@ risk register (`PRODUCT_REQUIREMENTS.md` §11). `NF-n` are the hard prohibitions
 | 0053 | `NF-1`, `NF-11`, `NF-12`, `ADR-0044` |
 | 0054 | `F-P3-04`, `F28`, `NF-1`, `NF-11`, `ADR-0044`, `ADR-0045`, `ADR-0046`, `ADR-0051`, `ADR-0053` |
 | 0055 | `F-P3-04`, `F28`, `NF-1`, `NF-11`, `ADR-0045`, `ADR-0046`, `ADR-0051`, `ADR-0054` |
+| 0056 | `F-P3-04`, `F28`, `R-02`, `NF-1`, `ADR-0045`, `ADR-0046`, `ADR-0051`, `ADR-0054` |

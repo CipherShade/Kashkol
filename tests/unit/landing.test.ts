@@ -120,18 +120,18 @@ describe("landing page contracts", () => {
     }
   });
 
-  it("publishes the approved 0.99 EGP rule with a worked per-student calculation", () => {
+  it("publishes the approved 4.99 EGP rule with a worked per-student calculation", () => {
     for (const L of [arL, enL]) {
       const pricing = obj(L.pricing);
-      expect(["0.99", "٠٫٩٩"]).toContain(text(pricing.amount));
+      expect(["4.99", "٤٫٩٩"]).toContain(text(pricing.amount));
       text(pricing.planName);
       text(pricing.cta);
       expect(list(pricing.items)).toHaveLength(PRICING_FEATURES.length);
       expect(text(pricing.planNote)).toMatch(/unlimited|غير محدود/);
       expect(text(pricing.period)).toMatch(/student|طالب/);
       expect(text(pricing.calculation)).toMatch(/×/);
-      expect(text(pricing.calculation)).toMatch(/0\.99|٠٫٩٩/);
-      expect(text(obj(L.mobileCta).label)).toMatch(/0\.99|٠٫٩٩/);
+      expect(text(pricing.calculation)).toMatch(/4\.99|٤٫٩٩/);
+      expect(text(obj(L.mobileCta).label)).toMatch(/4\.99|٤٫٩٩/);
       expect(text(obj(L.mobileCta).label)).toMatch(/student|طالب/);
     }
     expect(text(obj(arL.pricing).currency)).toBe("جنيه مصري");

@@ -89,8 +89,8 @@ All three tiers carry `billingMode: "usage_billing"`, unlimited limits, and all 
     plan never applies them to access control. No record is deleted or blocked by lowering a plan
     value.
 
-### Billing policy (`ADR-0045`, `ADR-0051`)
-- The charge is **99 piastres (0.99 EGP)** per distinct qualifying student per `Africa/Cairo`
+### Billing policy (`ADR-0045`, `ADR-0051`, `ADR-0056`)
+- The charge is **499 piastres (4.99 EGP)** per distinct qualifying student per `Africa/Cairo`
   calendar month. A student qualifies with at least two qualifying `present` or `late` marks on
   non-cancelled sessions inside a **rolling 30-day window** (30 × 24 elapsed hours) that includes
   a session in that billed month; the preceding 30 days may establish the pair. `absent`, `excused`,

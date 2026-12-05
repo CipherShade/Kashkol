@@ -6,7 +6,7 @@
   "Landing": {
     "meta": {
       "title": "Kashkol | Your private teaching workspace",
-      "description": "Kashkol brings students, groups, sessions, attendance, homework, grades and files into one place. Unlimited students; usage billing is 0.99 EGP per student per month after at least two attended sessions in a 30-day window that includes the billed Cairo calendar month, with manual InstaPay verification."
+      "description": "Kashkol brings students, groups, sessions, attendance, homework, grades and files into one place. Unlimited students; usage billing is 4.99 EGP per student per month after at least two attended sessions in a 30-day window that includes the billed Cairo calendar month, with manual InstaPay verification."
     },
     "brandAria": "Kashkol home",
     "skipToContent": "Skip to content",
@@ -34,7 +34,7 @@
       "subtitle": "Focus on your lesson. Kashkol keeps your work in order: students, groups, sessions, attendance, grades and files — all in one place instead of scattered notebooks and chats.",
       "primaryCta": "Start with Kashkol",
       "secondaryCta": "See how it works",
-      "note": "Unlimited students · 0.99 EGP per student / month",
+      "note": "Unlimited students · 4.99 EGP per student / month",
       "trust": {
         "records": "Every number comes from your records",
         "bilingual": "Arabic and English, correct direction",
@@ -299,10 +299,10 @@
       "subtitle": "Every tool and unlimited students are included. A student is counted once in a Cairo calendar month after at least two attended sessions (present or late) in a 30-day window that includes that month. Payments are manual InstaPay transfers verified by the Kashkol team.",
       "planName": "Teacher Workspace",
       "planNote": "Every feature and unlimited students. Charges come only from monthly attendance.",
-      "amount": "0.99",
+      "amount": "4.99",
       "currency": "EGP",
       "period": "per student / month",
-      "calculation": "Example: 20 students who meet the two-session rule × 0.99 EGP = 19.80 EGP for the month.",
+      "calculation": "Example: 20 students who meet the two-session rule × 4.99 EGP = 99.80 EGP for the month.",
       "cta": "Start with Kashkol",
       "items": [
         "Students and groups in your workspace",
@@ -350,7 +350,7 @@
       ]
     },
     "mobileCta": {
-      "label": "0.99 EGP / student",
+      "label": "4.99 EGP / student",
       "sublabel": "Manual verification",
       "cta": "Start now"
     },
@@ -2623,7 +2623,7 @@
       "diagnosticsFailedExports": "Recent Failed Report Exports",
       "diagnosticsFailedOutbox": "Recent Failed Outbox Deliveries",
       "noFailures": "No failed records in this category.",
-      "freeUnlimitedNotice": "To manage the 0.99 EGP per qualifying student rule, payment submissions, or billing exemptions, open the dedicated billing console."
+      "freeUnlimitedNotice": "To manage the 4.99 EGP per qualifying student rule, payment submissions, or billing exemptions, open the dedicated billing console."
     },
     "audit": {
       "title": "Platform Administration Audit Log",
@@ -3193,7 +3193,7 @@
       "ledger": "Ledger history"
     },
     "rule": {
-      "description": "Kashkol charges 0.99 EGP for each student with two qualifying sessions inside a rolling 30-day period that includes a session in the billed Cairo month.",
+      "description": "Kashkol charges 4.99 EGP for each student with two qualifying sessions inside a rolling 30-day period that includes a session in the billed Cairo month.",
       "rate": "Rate: {rate} piastres per qualifying student",
       "qualification": "Present and late marks on non-cancelled sessions count; absent, excused, and cancelled sessions do not.",
       "manual": "Payments are manual InstaPay transfers and are never treated as confirmed until a platform administrator verifies the transaction reference.",
@@ -3275,7 +3275,7 @@
       "adjustment": "Audited balance adjustment"
     },
     "config": {
-      "note": "The rate is fixed at 99 piastres by ADR-0045. Changes below append a new audited version containing the supplied InstaPay details; earlier versions remain immutable.",
+      "note": "The rate is fixed at 499 piastres by ADR-0056. Changes below append a new audited version containing the supplied InstaPay details; earlier versions remain immutable.",
       "active": "Current version {version} · rate {rate} piastres"
     },
     "exemption": {

@@ -16,6 +16,7 @@ import {
   updatePlatformBillingExemption,
 } from "@/modules/billing/service";
 import { transactionReferenceFingerprint } from "@/modules/billing/reference";
+import { getActiveBillingConfig } from "@/modules/billing/repository";
 import { cairoMonthFromDate } from "@/modules/billing/time";
 import type { Scope } from "@/modules/tenancy/types";
 import {
@@ -863,6 +864,7 @@ describe("billing remediation against PostgreSQL RLS", () => {
       }
     });
 
+    const activeRateMinor = (await getActiveBillingConfig()).rateMinor;
     const attempts = await Promise.allSettled([
       runBillingCycleForWorkspace(workspaceId, NOW),
       runBillingCycleForWorkspace(workspaceId, NOW),
@@ -880,6 +882,6 @@ describe("billing remediation against PostgreSQL RLS", () => {
       }),
     );
     expect(charges).toHaveLength(1);
-    expect(charges[0]?.amountMinor).toBe(99);
+    expect(charges[0]?.amountMinor).toBe(activeRateMinor);
   });
 });
