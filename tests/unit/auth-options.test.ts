@@ -62,24 +62,21 @@ describe("Better Auth configuration", () => {
     expect(options.rateLimit?.customRules?.["/sign-in/email"]).toEqual({ window: 10, max: 3 });
   });
 
-  it("requires email verification only when a transport is configured", () => {
-    expect(buildAuthOptions(localEnv).emailAndPassword?.requireEmailVerification).toBe(true);
+  it("does not require email verification for account creation", () => {
+    expect(buildAuthOptions(localEnv).emailAndPassword?.requireEmailVerification).toBe(false);
     expect(buildAuthOptions(stagingEnv).emailAndPassword?.requireEmailVerification).toBe(false);
+    expect(buildAuthOptions(localEnv).emailVerification?.sendOnSignUp).toBe(false);
     expect(buildAuthOptions(stagingEnv).emailVerification?.sendOnSignUp).toBe(false);
   });
 
   it("never auto-signs-in at sign-up, so a duplicate email is indistinguishable", () => {
-    // Better Auth returns a synthetic success for an existing email only when
-    // `requireEmailVerification` is set or `autoSignIn === false`. Holding the
-    // session back in every environment keeps registration non-enumerable even
-    // where no email transport exists (`SECURITY_AND_PRIVACY.md` §3.1).
+    // Better Auth returns a synthetic success for a duplicate email only when
+    // sign-up does not auto-sign-in (`autoSignIn === false`). Holding the
+    // session back keeps registration non-enumerable (`SECURITY_AND_PRIVACY.md` §3.1).
     for (const env of [localEnv, stagingEnv]) {
       const options = buildAuthOptions(env);
       expect(options.emailAndPassword?.autoSignIn).toBe(false);
-      expect(
-        Boolean(options.emailAndPassword?.requireEmailVerification) ||
-          options.emailAndPassword?.autoSignIn === false,
-      ).toBe(true);
+      expect(options.emailAndPassword?.autoSignIn).toBe(false);
     }
   });
 

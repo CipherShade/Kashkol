@@ -1,7 +1,7 @@
 import { APIError } from "better-auth/api";
 import type { BetterAuthOptions } from "better-auth";
 import type { ServerEnv } from "@/lib/config/env";
-import { isEmailConfigured, usesSecureCookies } from "@/lib/config/env";
+import { usesSecureCookies } from "@/lib/config/env";
 import { authHooks, recordPasswordReset } from "@/modules/identity/hooks";
 import { normalizeTeacherPhone, saveTeacherPhone } from "@/modules/identity/phone";
 import {
@@ -81,7 +81,6 @@ function invalidTeacherPhone(): APIError {
 export function buildAuthOptions(env: ServerEnv): Omit<BetterAuthOptions, "database" | "plugins"> {
   const secure = usesSecureCookies(env);
   const email = createEmailTransport(env);
-  const emailConfigured = isEmailConfigured(env) && email.configured;
   const trustedOrigin = new URL(env.BETTER_AUTH_URL).origin;
   const rateLimitEnabled = env.AUTH_RATE_LIMIT_ENABLED ?? env.APP_ENV !== "local";
 
@@ -102,15 +101,14 @@ export function buildAuthOptions(env: ServerEnv): Omit<BetterAuthOptions, "datab
       // Server-side minimum, mirrored by the shared Zod schema.
       minPasswordLength: 10,
       maxPasswordLength: 128,
-      requireEmailVerification: emailConfigured,
-      // Sign-up never auto-signs-in. When verification is required the session
-      // is withheld until the link is opened; when no transport exists the
-      // person signs in with the password they just chose. This is also what
-      // makes the registration response non-enumerable: Better Auth returns a
-      // synthetic success for a duplicate email only when sign-up does not
-      // auto-sign-in (`autoSignIn === false`), so the status, the body, and the
-      // absence of a session cookie are identical for a new and an existing
-      // address (`SECURITY_AND_PRIVACY.md` §3.1).
+      // Email verification is not required for account creation.
+      requireEmailVerification: false,
+      // Sign-up never auto-signs-in. The person signs in with the password they
+      // just chose. This is also what makes the registration response
+      // non-enumerable: Better Auth returns a synthetic success for a duplicate
+      // email only when sign-up does not auto-sign-in (`autoSignIn === false`),
+      // so the status, the body, and the absence of a session cookie are
+      // identical for a new and an existing address (`SECURITY_AND_PRIVACY.md` §3.1).
       autoSignIn: false,
       // Single-use, 30 minutes, invalidated on use (`F-P0-02` AC-8).
       resetPasswordTokenExpiresIn: 30 * 60,
@@ -136,7 +134,8 @@ export function buildAuthOptions(env: ServerEnv): Omit<BetterAuthOptions, "datab
       },
     },
     emailVerification: {
-      sendOnSignUp: emailConfigured,
+      // Account creation does not require email verification.
+      sendOnSignUp: false,
       sendOnSignIn: false,
       autoSignInAfterVerification: true,
       // 24 hours, single use (`F-P0-02` AC-2).

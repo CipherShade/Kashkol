@@ -94,9 +94,9 @@ export async function signUpAction(
   }
 
   const env = getServerEnv();
-  // Sign-up never starts a session. The account is free and unrestricted; the
-  // destination is sign-in, or email verification when a transport is configured.
-  const destination = signUpDestination(locale, isEmailConfigured(env));
+  // Sign-up never starts a session and does not require email verification.
+  // The account is free and unrestricted; the destination is sign-in.
+  const destination = signUpDestination(locale);
   // Better Auth's runtime sign-up schema accepts extra body fields; its generated
   // TypeScript input omits them. The database hook reads `phone` from this body.
   const signUpBody = {
