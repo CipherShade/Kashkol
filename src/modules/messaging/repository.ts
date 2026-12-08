@@ -200,6 +200,8 @@ const NOTIFICATION_SETTINGS_SELECT = {
   quietHoursEnabled: true,
   quietHoursStart: true,
   quietHoursEnd: true,
+  weeklyReportAutoSend: true,
+  weeklyReportNotifyIncomplete: true,
 } as const;
 
 /** Quiet hours are interpreted in the workspace's configured time zone. */
@@ -255,6 +257,8 @@ export async function upsertNotificationSettingsTx(
     quietHoursEnabled: boolean;
     quietHoursStart: string | null;
     quietHoursEnd: string | null;
+    weeklyReportAutoSend?: boolean;
+    weeklyReportNotifyIncomplete?: boolean;
   },
 ) {
   return tx.notificationSettings.upsert({

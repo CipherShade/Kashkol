@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import type { SessionRevenueSummary } from "@/modules/payments/session-revenue";
 import type { SearchStudent } from "@/modules/search/schemas";
 import { QrScannerPanel } from "./qr-scanner-panel";
+import { WeeklyReportsPanel } from "./weekly-reports-panel";
 
 export type AttendanceSession = {
   id: string;
@@ -882,6 +883,7 @@ export function SessionAttendanceClient({
         </div>
 
         <QrPanel sessionId={session.id} open={isWritable} checkinPathPrefix={checkinPathPrefix} />
+        <WeeklyReportsPanel sessionId={session.id} />
       </div>
 
       <Dialog

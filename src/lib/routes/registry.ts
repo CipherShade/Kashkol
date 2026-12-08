@@ -9,6 +9,10 @@ export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 export type RouteAccess = "public" | "session" | "workspace" | "capability";
 
+export type ActorKind = "public" | "session" | "owner" | "assistant" | "parent" | "student" | "platform_admin";
+
+export type Permission = `${string}:${"read" | "write"}`;
+
 export type RouteEntry = {
   /** The Next.js route path, including dynamic segments. */
   path: string;
@@ -18,6 +22,15 @@ export type RouteEntry = {
   tenantScoped: boolean;
   /** True when only the workspace owner may call the route (ADR-0041). */
   ownerOnly?: boolean;
+  /** Actor kinds that may legitimately access the route. */
+  actorKinds: ActorKind[];
+  /**
+   * Required workspace permission(s). Omit for public/session/capability routes
+   * or routes whose authorization is enforced outside workspace grants.
+   */
+  permission?: Permission | Partial<Record<HttpMethod, Permission>>;
+  /** Tenant resource kind touched by the route, for generated isolation coverage. */
+  tenantResource?: string;
   description: string;
 };
 
@@ -27,6 +40,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Liveness probe. Checks no dependency and never restarts on a database outage.",
   },
   {
@@ -34,6 +48,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Readiness probe. Checks configuration, database reachability, and migrations.",
   },
   {
@@ -41,6 +56,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Better Auth handler. Sessions are resolved by the auth service, not by the URL.",
   },
   {
@@ -48,6 +64,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "settings:read", "PATCH": "settings:write" },
+    tenantResource: "workspace",
     description:
       "Workspace overview and profile. The workspace id comes from the session; the body and query cannot name one.",
   },
@@ -56,6 +75,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["owner", "assistant"],
     description:
       "Bind the verified session to another active workspace membership. The target is validated inside its own scoped transaction, and the pointer change is audited.",
   },
@@ -64,6 +84,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "team:read", "POST": "team:write" },
+    tenantResource: "workspace_member",
     description: "List workspace members and invitations, or send an owner-authorized assistant invitation.",
   },
   {
@@ -71,6 +94,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["session"],
+    tenantResource: "workspace_member",
     description: "Accept a single-use invitation after verified sign-in with the invited email.",
   },
   {
@@ -78,6 +103,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Rotate and resend a pending invitation token.",
   },
   {
@@ -85,6 +113,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Revoke a pending invitation before it is accepted.",
   },
   {
@@ -92,6 +123,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Replace an assistant permission set and revoke stale sessions.",
   },
   {
@@ -99,6 +133,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Suspend an assistant and revoke their active sessions.",
   },
   {
@@ -106,6 +143,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Reactivate a suspended assistant without restoring removed grants.",
   },
   {
@@ -113,6 +153,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "team:write",
+    tenantResource: "workspace_member",
     description: "Remove a member, revoke sessions, and retain immutable audit history.",
   },
   {
@@ -120,6 +163,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "audit:read",
+    tenantResource: "audit_event",
     description: "Read a redacted audit projection when the caller has audit:read.",
   },
   {
@@ -127,6 +173,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:read",
+    tenantResource: "search",
     description:
       "Search the session workspace's students and groups. Each result type requires its own read permission.",
   },
@@ -135,6 +184,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Portal student projection. Access is checked against the linked student ids before any read.",
   },
@@ -143,6 +194,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "students:read", "POST": "students:write" },
+    tenantResource: "student",
     description: "List, filter, paginate and create students within the session workspace.",
   },
   {
@@ -150,6 +204,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "students:read", "PATCH": "students:write", "DELETE": "students:write" },
+    tenantResource: "student",
     description: "Get profile details, update, or archive a student.",
   },
   {
@@ -157,6 +214,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "students:read", "POST": "students:write", "DELETE": "students:write" },
+    tenantResource: "student",
     description: "Get, rotate, or revoke a student's permanent QR identity token.",
   },
   {
@@ -164,6 +224,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description: "Parse and validate a CSV/XLSX spreadsheet without committing mutations.",
   },
   {
@@ -171,6 +234,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description: "Atomically commit validated students from spreadsheet import.",
   },
   {
@@ -178,6 +244,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:read",
+    tenantResource: "student",
     description: "Export student list to sanitized CSV or XLSX.",
   },
   {
@@ -186,6 +255,9 @@ export const ROUTES: RouteEntry[] = [
     access: "workspace",
     tenantScoped: true,
     ownerOnly: true,
+    actorKinds: ["owner"],
+    permission: { "GET": "settings:read", "POST": "settings:write" },
+    tenantResource: "payment",
     description: "Owner-only: read collected session receipts, or append a receipt. No projections.",
   },
   {
@@ -194,6 +266,9 @@ export const ROUTES: RouteEntry[] = [
     access: "workspace",
     tenantScoped: true,
     ownerOnly: true,
+    actorKinds: ["owner"],
+    permission: { "GET": "settings:read", "POST": "settings:write" },
+    tenantResource: "billing",
     description:
       "Owner-only: read computed platform usage billing and submit a manual InstaPay payment for verification.",
   },
@@ -203,6 +278,9 @@ export const ROUTES: RouteEntry[] = [
     access: "workspace",
     tenantScoped: true,
     ownerOnly: true,
+    actorKinds: ["owner"],
+    permission: "settings:write",
+    tenantResource: "billing",
     description:
       "Owner-only: validate, scan, and store optional evidence for a manual InstaPay submission. Evidence is never proof of payment.",
   },
@@ -211,6 +289,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "exports:read",
+    tenantResource: "report",
     description: "Read a filtered and paginated tenant-scoped report.",
   },
   {
@@ -218,6 +299,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "exports:write",
+    tenantResource: "report",
     description: "Queue an authorized, filtered tenant-scoped CSV, XLSX, or PDF export.",
   },
   {
@@ -225,6 +309,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "exports:read",
+    tenantResource: "report",
     description: "Read a report-export job and issue a short-lived download link when ready.",
   },
   {
@@ -232,6 +319,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "exports:read",
+    tenantResource: "report",
     description: "Redirect to the signed download URL for a completed export.",
   },
   {
@@ -239,6 +329,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Process queued report exports using the dedicated worker token.",
   },
   {
@@ -246,6 +337,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "POST": "settings:write" },
+    tenantResource: "workspace",
     description: "Queue a full workspace JSON backup. Owner-only at the service layer.",
   },
   {
@@ -253,6 +347,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "settings:read" },
+    tenantResource: "workspace",
     description: "Read the status of an owner-requested workspace backup or restore job.",
   },
   {
@@ -260,6 +357,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "settings:read" },
+    tenantResource: "workspace",
     description: "Redirect to the signed URL of a completed workspace backup.",
   },
   {
@@ -267,6 +367,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "POST": "settings:write" },
+    tenantResource: "workspace",
     description: "Validate a workspace archive and return a pre-flight report without mutating data.",
   },
   {
@@ -274,6 +377,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "POST": "settings:write" },
+    tenantResource: "workspace",
     description: "Queue a validated workspace restore after the exact typed confirmation.",
   },
   {
@@ -281,6 +387,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Process owner-requested workspace backup and restore jobs using the worker token.",
   },
   {
@@ -288,6 +395,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:read",
+    tenantResource: "student",
     description: "Download CSV or XLSX sample import template in Arabic or English.",
   },
   {
@@ -295,6 +405,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "settings:read", "POST": "settings:write" },
+    tenantResource: "term",
     description: "List workspace academic terms or create a workspace-wide or grade-specific term.",
   },
   {
@@ -302,6 +415,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "settings:read", "PATCH": "settings:write", "DELETE": "settings:write" },
+    tenantResource: "term",
     description: "Read, update, or delete one academic term owned by the session's workspace.",
   },
   {
@@ -309,6 +425,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:read",
+    tenantResource: "performance",
     description: "Read computed performance overview metrics for the session's workspace.",
   },
   {
@@ -316,6 +435,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "PATCH": "grades:write" },
+    tenantResource: "performance",
     description: "Read or update the workspace's deterministic performance risk thresholds.",
   },
   {
@@ -323,6 +445,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:read",
+    tenantResource: "performance",
     description: "Read the active roster and assessments needed for one bulk grade entry form.",
   },
   {
@@ -330,6 +455,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:read",
+    tenantResource: "performance",
     description: "Read one student's computed performance profile and evidence-backed risks.",
   },
   {
@@ -337,6 +465,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:read",
+    tenantResource: "performance",
     description: "Read comparable-group class intelligence for one teaching group.",
   },
   {
@@ -344,6 +475,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "performance",
     description: "Acknowledge one computed risk evidence snapshot and optionally create a follow-up.",
   },
   {
@@ -351,6 +485,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:read",
+    tenantResource: "performance",
     description: "Read one student's computed attendance, assessment and homework progress series.",
   },
   {
@@ -358,6 +495,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "performance",
     description: "Save teacher-entered topic observations for a paper assessment.",
   },
   {
@@ -365,6 +505,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "performance",
     description: "Save a teacher note explicitly marked as shareable in a parent report.",
   },
   {
@@ -372,6 +515,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "performance",
     description: "Create or update one group assessment with explicit per-row bulk grade results.",
   },
   {
@@ -379,6 +525,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent"],
+    tenantResource: "portal",
     description: "Read or export a parent report for the authenticated parent's linked child.",
   },
   {
@@ -386,6 +534,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "groups:read", "POST": "groups:write" },
+    tenantResource: "group",
     description: "List, filter, and create teaching groups within the workspace.",
   },
   {
@@ -393,6 +544,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "groups:read", "PATCH": "groups:write", "DELETE": "groups:write" },
+    tenantResource: "group",
     description: "Get group details, update configuration, or archive group.",
   },
   {
@@ -400,6 +554,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "groups:write",
+    tenantResource: "group",
     description: "Enroll or remove a student from the group.",
   },
   {
@@ -407,6 +564,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "groups:write",
+    tenantResource: "group",
     description: "Transfer student to another group with historic records preserved.",
   },
   {
@@ -414,6 +574,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "sessions:read", "POST": "sessions:write" },
+    tenantResource: "session",
     description: "List sessions by range, create one-off sessions, or generate recurring sessions.",
   },
   {
@@ -421,6 +584,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "sessions:read", "PATCH": "sessions:write" },
+    tenantResource: "session",
     description: "Get session details, reschedule, or cancel a session with an audit trail.",
   },
   {
@@ -428,27 +594,29 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "sessions:read", "POST": "sessions:write" },
+    tenantResource: "session",
     description: "Get session roster and manage attendance marks for a session.",
   },
   {
     path: "/api/sessions/[sessionId]/attendees",
-    methods: ["POST"],
+    methods: ["POST", "DELETE"],
     access: "workspace",
     tenantScoped: true,
-    description: "Add a student to the roster of a group-less session.",
-  },
-  {
-    path: "/api/sessions/[sessionId]/attendees",
-    methods: ["DELETE"],
-    access: "workspace",
-    tenantScoped: true,
-    description: "Remove a student from the roster of a group-less session.",
+    actorKinds: ["owner", "assistant"],
+    permission: { "POST": "sessions:write", "DELETE": "sessions:write" },
+    tenantResource: "session",
+    description: "Add or remove a student from the roster of a group-less session.",
   },
   {
     path: "/api/sessions/[sessionId]/attendance/qr",
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "sessions:write",
+    tenantResource: "session",
     description: "Issue or rotate QR attendance tokens for a session.",
   },
   {
@@ -456,6 +624,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "sessions:write",
+    tenantResource: "session",
     description: "Scan student QR code for live session attendance.",
   },
   {
@@ -464,6 +635,9 @@ export const ROUTES: RouteEntry[] = [
     access: "workspace",
     tenantScoped: true,
     ownerOnly: true,
+    actorKinds: ["owner"],
+    permission: "sessions:read",
+    tenantResource: "session",
     description: "Owner-only: get the collected total of receipts recorded for a session.",
   },
   {
@@ -471,6 +645,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "sessions:read", "POST": "sessions:write" },
+    tenantResource: "session",
     description: "Get session homework completion roster and bulk record completion status.",
   },
   {
@@ -478,6 +655,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "files:read", "POST": "files:write" },
+    tenantResource: "file",
     description:
       "List and upload workspace learning materials; metadata is scoped to the session workspace.",
   },
@@ -486,6 +666,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "files:write",
+    tenantResource: "file",
     description: "Rename, organize, archive, restore, or delete one workspace material.",
   },
   {
@@ -493,6 +676,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "files:write",
+    tenantResource: "file",
     description: "Scan a pending private object with the configured ClamAV service.",
   },
   {
@@ -500,6 +686,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "files:read",
+    tenantResource: "file",
     description: "Reauthorize staff access and issue a short-lived private download URL.",
   },
   {
@@ -507,6 +696,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "capability",
     tenantScoped: false,
+    actorKinds: ["session", "public"],
     description: "Development-only download endpoint for a signed, expiring local-storage token.",
   },
   {
@@ -514,6 +704,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description: "Reauthorize the linked parent/student against a shared file before signing.",
   },
   {
@@ -521,6 +713,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "homework:read", "POST": "homework:write" },
+    tenantResource: "homework",
     description: "List, create, and record teacher-managed homework and per-student status.",
   },
   {
@@ -528,6 +723,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "homework:read",
+    tenantResource: "homework",
     description: "List clean, permitted workspace files that can be attached to homework.",
   },
   {
@@ -535,6 +733,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "homework:write",
+    tenantResource: "homework",
     description: "Edit or archive a homework assignment without deleting its record history.",
   },
   {
@@ -542,6 +743,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "homework:write",
+    tenantResource: "homework",
     description: "Record one student's homework status, private feedback, or grade.",
   },
   {
@@ -549,6 +753,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "POST": "grades:write" },
+    tenantResource: "assessment",
     description: "List paper assessments, student results, and create assessments.",
   },
   {
@@ -556,6 +763,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "PATCH": "grades:write" },
+    tenantResource: "assessment",
     description: "Read a paper assessment roster or lock/unlock its marks.",
   },
   {
@@ -563,6 +773,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PUT"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "assessment",
     description: "Set or correct one student's paper-assessment result.",
   },
   {
@@ -570,6 +783,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "POST": "grades:write" },
+    tenantResource: "follow_up",
     description: "View source-backed attention flags and follow-up history, or create a task.",
   },
   {
@@ -577,6 +793,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "follow_up",
     description: "Resolve a follow-up with an explicit outcome.",
   },
   {
@@ -584,6 +803,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "attendance:write",
+    tenantResource: "attendance",
     description: "Scan a QR token to mark attendance.",
   },
   {
@@ -591,6 +813,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:read",
+    tenantResource: "message",
     description: "List message outbox entries for inspection and retry.",
   },
   {
@@ -598,6 +823,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:write",
+    tenantResource: "message",
     description: "Retry a failed message in the outbox.",
   },
   {
@@ -605,6 +833,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "messages:read", "POST": "messages:write" },
+    tenantResource: "message",
     description:
       "List a student's guardians (students:read) or add one (students:write) with an audit event in the same transaction.",
   },
@@ -613,6 +844,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:read",
+    tenantResource: "message",
     description: "Inspect message delivery and audit logs for workspace.",
   },
   {
@@ -620,6 +854,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "attendance:write",
+    tenantResource: "attendance",
     description: "Enqueue attendance notification to guardian.",
   },
   {
@@ -627,6 +864,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:read",
+    tenantResource: "notification",
     description: "Staff in-app notification center for teacher and assistants (F-P0-10).",
   },
   {
@@ -634,6 +874,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "messages:read", "POST": "messages:write" },
+    tenantResource: "notification",
     description:
       "F-P2-07 workspace notification rule switches and digest opt-in. Read requires settings:read; write requires settings:write.",
   },
@@ -642,6 +885,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:write",
+    tenantResource: "notification",
     description: "Mark one staff notification as read (F-P0-10).",
   },
   {
@@ -649,6 +895,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "messages:write",
+    tenantResource: "notification",
     description: "Mark all staff notifications as read for the authenticated user (F-P0-10).",
   },
   {
@@ -656,6 +905,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["owner", "assistant"],
     description:
       "Process a workspace message outbox batch, authenticated by a staff session or the dedicated messaging worker token.",
   },
@@ -664,6 +914,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["owner", "assistant"],
     description:
       "Background notification rule evaluator. Runs the rule engine for all workspaces (worker token) or the caller's own workspace (staff session). Produces alerts for unrecorded sessions, homework due soon, and pending assessment grades (F-P0-10, F-P2-07).",
   },
@@ -672,13 +923,27 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PUT"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "messages:read", "PUT": "messages:write" },
+    tenantResource: "message",
     description: "Notification settings and provider config status.",
+  },
+  {
+    path: "/api/messaging/weekly-reports",
+    methods: ["GET", "PATCH", "POST"],
+    access: "workspace",
+    tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "messages:read", "PATCH": "messages:write", "POST": "messages:write" },
+    tenantResource: "message",
+    description: "List, complete, and send session weekly parent WhatsApp reports.",
   },
   {
     path: "/api/messaging/webhook",
     methods: ["GET", "POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Verify Meta webhook signatures and challenges. Verified events are acknowledged but not processed yet.",
   },
@@ -687,6 +952,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "students:read", "POST": "students:write" },
+    tenantResource: "student",
     description:
       "List active portal grants and pending invitations for a student, or issue a verified single-use portal invitation link.",
   },
@@ -695,6 +963,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "students:read", "POST": "students:write" },
+    tenantResource: "student",
     description:
       "Read the teacher-generated student credential state (username, status), or provision a new one. The plaintext password is returned once, only to portal_access:write holders.",
   },
@@ -703,6 +974,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description:
       "Regenerate the student portal password. The old password stops working immediately and every active session for the account is invalidated.",
   },
@@ -711,6 +985,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description:
       "Enable or disable the student portal sign-in account. Disabling invalidates every active session.",
   },
@@ -719,6 +996,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description: "Revoke a pending parent or student portal invitation before it is accepted.",
   },
   {
@@ -726,6 +1006,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "students:write",
+    tenantResource: "student",
     description:
       "Update granular portal visibility permissions or immediately revoke a parent/student portal grant and invalidate active sessions.",
   },
@@ -734,6 +1017,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "capability",
     tenantScoped: true,
+    actorKinds: ["session", "public"],
+    tenantResource: "portal",
     description:
       "Inspect a single-use portal verification token via its SHA-256 hash before acceptance.",
   },
@@ -742,6 +1027,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["session"],
+    tenantResource: "portal",
     description:
       "Accept a single-use parent or student portal invitation after verified sign-in with the invited email.",
   },
@@ -750,6 +1037,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent"],
+    tenantResource: "portal",
     description:
       "Parent portal overview and linked children list. Restricted strictly to verified parent grants.",
   },
@@ -758,6 +1047,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent"],
+    tenantResource: "portal",
     description:
       "Parent portal single-child projection (permitted attendance, published grades, homework, clean resources, schedule changes, notifications). No financial data is ever exposed.",
   },
@@ -766,6 +1057,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Student portal self-projection (upcoming sessions, own attendance, homework, published grades, shared clean materials). Restricted strictly to verified student grants.",
   },
@@ -774,6 +1067,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Attach scanned files and mark the authenticated student's own active homework assignment as submitted.",
   },
@@ -782,6 +1077,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Reauthorize the linked student against their own submitted homework file before signing a download.",
   },
@@ -790,6 +1087,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description:
       "Self check-in against a short-lived session QR token (`F-P2-05`; OQ-05 default (a)). Authorized by the student-kind portal grant; marks present only and audits rejected scans.",
   },
@@ -798,6 +1097,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description:
       "In-app portal notification center fallback for linked parent and student grants.",
   },
@@ -806,6 +1107,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description: "Mark one portal notification as read for the authenticated parent or student.",
   },
   {
@@ -813,6 +1116,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST", "PATCH", "DELETE"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description:
       "Manage Web Push subscriptions and explicit lock-screen detail opt-in preferences for the portal user.",
   },
@@ -821,6 +1126,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "files:read", "POST": "files:write" },
+    tenantResource: "video",
     description:
       "List recorded video lessons, provider setup state, and storage/bandwidth usage, or register an external provider asset.",
   },
@@ -829,6 +1137,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH", "DELETE"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "PATCH": "files:write", "DELETE": "files:write" },
+    tenantResource: "video",
     description:
       "Update recorded video lesson metadata, scope, or publication state, or soft-delete.",
   },
@@ -837,6 +1148,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "files:read",
+    tenantResource: "video",
     description:
       "Verify staff permission and workspace bandwidth limits before issuing a short-lived signed video playback token.",
   },
@@ -845,6 +1159,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: true,
+    actorKinds: ["public"],
+    tenantResource: "videos",
     description:
       "Verify signed external video provider webhooks and update recorded video asset status.",
   },
@@ -853,6 +1169,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["parent", "student"],
+    tenantResource: "portal",
     description:
       "Verify portal grant entitlement and publication status before issuing a short-lived signed video playback token.",
   },
@@ -861,6 +1179,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "forms:read", "POST": "forms:write" },
+    tenantResource: "form",
     description:
       "List workspace forms, or create a new draft form with sections, questions, and conditional logic.",
   },
@@ -869,6 +1190,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "forms:read", "PATCH": "forms:write" },
+    tenantResource: "form",
     description: "Read a form definition, or update a draft form's sections, questions, and logic.",
   },
   {
@@ -876,6 +1200,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:write",
+    tenantResource: "form",
     description: "Update form settings such as public flag, slug, submission mode, and acceptance window.",
   },
   {
@@ -883,6 +1210,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:write",
+    tenantResource: "form",
     description: "Publish a draft form so it can receive responses.",
   },
   {
@@ -890,6 +1220,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:write",
+    tenantResource: "form",
     description: "Archive a form so it no longer accepts responses.",
   },
   {
@@ -897,6 +1230,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:write",
+    tenantResource: "form",
     description: "Duplicate a form as a new draft, copying its definition without submissions.",
   },
   {
@@ -904,6 +1240,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:read",
+    tenantResource: "form",
     description: "List response submissions for a form.",
   },
   {
@@ -911,6 +1250,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:read",
+    tenantResource: "form",
     description: "Read one form submission and its answers.",
   },
   {
@@ -918,6 +1260,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "forms:read",
+    tenantResource: "form",
     description: "Read aggregated response analytics for a form.",
   },
   {
@@ -925,6 +1270,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Public form viewing and submission endpoint.",
   },
   {
@@ -932,6 +1278,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description: "Public form file upload endpoint.",
   },
   {
@@ -939,6 +1286,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "POST": "grades:write" },
+    tenantResource: "exam",
     description:
       "List online exams and attempts or create a teacher-authored online exam.",
   },
@@ -947,6 +1297,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "GET": "grades:read", "PATCH": "grades:write" },
+    tenantResource: "exam",
     description:
       "Preview an online exam as a teacher without creating a student attempt, or update exam lifecycle and availability window.",
   },
@@ -955,6 +1308,9 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "workspace",
     tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: "grades:write",
+    tenantResource: "exam",
     description:
       "Manually grade or correct an online exam attempt with required audit reason on corrections.",
   },
@@ -963,6 +1319,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Read the published online exam behind a signed share link. The workspace is derived from the token inside a public scoped transaction; questions exclude correct answers and the response never lists the roster.",
   },
@@ -971,6 +1328,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Identify an exam taker by the E.164 phone on the exam roster. Phone identification is not authentication: no account, password, or OTP exists, and an unknown phone receives the same neutral not-available error. The workspace is derived from the signed share token.",
   },
@@ -979,6 +1337,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PUT"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Save draft answers for the current public attempt using the deadline-scoped attempt access token; the workspace is derived from the signed share token and the write runs inside the ordinary tenant-scoped transaction.",
   },
@@ -987,6 +1346,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Submit the phone-identified public attempt idempotently, auto-grade objective questions, and flag manual grading where required.",
   },
@@ -995,6 +1355,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "public",
     tenantScoped: false,
+    actorKinds: ["public"],
     description:
       "Read one public attempt's status and released results using the deadline-scoped attempt access token; no roster, answer key, or other student data is returned.",
   },
@@ -1003,6 +1364,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "List online exams assigned to the authenticated student portal user.",
   },
@@ -1011,6 +1374,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Start or resume an online exam attempt for the authenticated student after server-side window and attempt-limit checks.",
   },
@@ -1019,6 +1384,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["PUT", "POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["student"],
+    tenantResource: "portal",
     description:
       "Save draft responses or submit the authenticated student's online exam attempt with duplicate-submission protection.",
   },
@@ -1027,6 +1394,10 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "workspace",
     tenantScoped: true,
+    ownerOnly: true,
+    actorKinds: ["owner"],
+    permission: "settings:read",
+    tenantResource: "workspace",
     description:
       "Read free/unlimited plan metadata, descriptive utilization, and any active break-glass support banner. Plan metadata never gates access.",
   },
@@ -1035,6 +1406,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["platform_admin"],
     description:
       "Platform administration overview: system integration readiness, metadata-only workspace list, usage summaries, and platform audit log.",
   },
@@ -1043,6 +1415,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET", "PATCH"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["platform_admin"],
     description:
       "Platform administration workspace detail, legacy plan metadata, account status change, and time-limited reasoned break-glass support grant.",
   },
@@ -1051,6 +1424,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["platform_admin"],
     description:
       "Narrow cross-workspace platform-admin billing verification metadata. Each tenant read runs in its own scoped transaction; no student or session-receipt data.",
   },
@@ -1059,6 +1433,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["platform_admin"],
     description: "Append a versioned platform billing configuration with an audited reason.",
   },
   {
@@ -1066,6 +1441,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description: "Create a first-class, time-bounded, audited workspace billing exemption.",
   },
   {
@@ -1073,6 +1450,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description: "Update or revoke a workspace billing exemption with an audited reason.",
   },
   {
@@ -1080,6 +1459,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description: "Append an audited balance adjustment for one workspace without rewriting history.",
   },
   {
@@ -1087,6 +1468,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description: "Approve, reject, or flag a manual InstaPay submission with an audited decision.",
   },
   {
@@ -1094,6 +1477,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["GET"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description:
       "Short-lived, audited admin access to a scanned InstaPay evidence file. No student or session-receipt data is exposed.",
   },
@@ -1102,6 +1487,8 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: true,
+    actorKinds: ["platform_admin"],
+    tenantResource: "platform_admin",
     description:
       "Release a disputed transaction reference from the global registry with an audited compensating ledger reversal. The reference is never client-supplied.",
   },
@@ -1110,6 +1497,7 @@ export const ROUTES: RouteEntry[] = [
     methods: ["POST"],
     access: "session",
     tenantScoped: false,
+    actorKinds: ["platform_admin"],
     description:
       "Run one usage-billing cycle for all active workspaces, each in its own scoped transaction, from a verified platform admin.",
   },

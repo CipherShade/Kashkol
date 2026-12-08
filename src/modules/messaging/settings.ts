@@ -15,6 +15,8 @@ export type NotificationPreferences = {
   quietHoursEnabled: boolean;
   quietHoursStart: string | null;
   quietHoursEnd: string | null;
+  weeklyReportAutoSend: boolean;
+  weeklyReportNotifyIncomplete: boolean;
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
@@ -22,6 +24,8 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   quietHoursEnabled: false,
   quietHoursStart: null,
   quietHoursEnd: null,
+  weeklyReportAutoSend: false,
+  weeklyReportNotifyIncomplete: true,
 };
 
 const CLOCK_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;

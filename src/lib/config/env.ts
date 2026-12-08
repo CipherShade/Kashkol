@@ -44,6 +44,10 @@ const serverEnvSchema = z
     PDF_CHROMIUM_EXECUTABLE_PATH: z.string().min(1).optional(),
     PDF_RENDER_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(30_000),
     MESSAGING_WORKER_TOKEN: z.string().min(32).optional(),
+    MESSAGING_PROVIDER: z.enum(["fake", "whatsapp_cloud", "wapilot", "smtp"]).optional(),
+    WAPILOT_API_TOKEN: z.string().min(1).optional(),
+    WAPILOT_INSTANCE_ID: z.string().min(1).optional(),
+    WAPILOT_BASE_URL: z.url().default("https://api.wapilot.net/api/v2"),
     WHATSAPP_APP_SECRET: z.string().min(16).optional(),
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().min(8).optional(),
     S3_BUCKET: z.string().min(1).optional(),
@@ -257,6 +261,10 @@ export type ServerEnv = {
   PDF_CHROMIUM_EXECUTABLE_PATH?: string;
   PDF_RENDER_TIMEOUT_MS: number;
   MESSAGING_WORKER_TOKEN?: string;
+  MESSAGING_PROVIDER?: "fake" | "whatsapp_cloud" | "wapilot" | "smtp";
+  WAPILOT_API_TOKEN?: string;
+  WAPILOT_INSTANCE_ID?: string;
+  WAPILOT_BASE_URL: string;
   WHATSAPP_APP_SECRET?: string;
   WHATSAPP_WEBHOOK_VERIFY_TOKEN?: string;
   S3_BUCKET?: string;

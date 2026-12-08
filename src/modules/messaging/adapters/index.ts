@@ -1,6 +1,7 @@
 import { MessageAdapter } from "./interface";
 import { fakeAdapter } from "./fake";
 import { whatsappCloudAdapter } from "./whatsapp-cloud";
+import { waPilotAdapter } from "./wapilot";
 import { smtpAdapter } from "./smtp";
 
 let currentAdapter: MessageAdapter = fakeAdapter;
@@ -21,6 +22,9 @@ export function getMessageAdapter(channel?: string): MessageAdapter {
   }
 
   if (channel === "whatsapp" || channel === "sms") {
+    if (process.env.MESSAGING_PROVIDER === "wapilot" && waPilotAdapter.isEnabled()) {
+      return waPilotAdapter;
+    }
     if (process.env.MESSAGING_PROVIDER === "whatsapp_cloud" && whatsappCloudAdapter.isEnabled()) {
       return whatsappCloudAdapter;
     }
@@ -30,6 +34,9 @@ export function getMessageAdapter(channel?: string): MessageAdapter {
   // Callers that do not name a channel keep the historical selection order.
   if (process.env.MESSAGING_PROVIDER === "smtp" && smtpAdapter.isEnabled()) {
     return smtpAdapter;
+  }
+  if (process.env.MESSAGING_PROVIDER === "wapilot" && waPilotAdapter.isEnabled()) {
+    return waPilotAdapter;
   }
   if (process.env.MESSAGING_PROVIDER === "whatsapp_cloud" && whatsappCloudAdapter.isEnabled()) {
     return whatsappCloudAdapter;
@@ -44,4 +51,5 @@ export function setMessageAdapter(adapter: MessageAdapter) {
 export type { MessageAdapter, SendMessageParams, SendMessageResult } from "./interface";
 export { FakeMessageAdapter } from "./fake";
 export { WhatsAppCloudAdapter } from "./whatsapp-cloud";
+export { WaPilotAdapter } from "./wapilot";
 export { SmtpMessageAdapter } from "./smtp";

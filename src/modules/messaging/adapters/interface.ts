@@ -1,6 +1,7 @@
 export interface MessageAdapter {
   name: string;
   send(params: SendMessageParams): Promise<SendMessageResult>;
+  sendBatch?(messages: readonly SendMessageParams[]): Promise<SendMessageResult[]>;
   isEnabled(): boolean;
 }
 

@@ -1,0 +1,573 @@
+import crypto from "node:crypto";
+import { AppError } from "@/lib/http/errors";
+import { withScope } from "@/lib/db/scope";
+import { newRequestId } from "@/lib/http/request-id";
+import { writeAuditEvent } from "@/modules/audit/service";
+import { createNotificationTx } from "@/modules/notifications/repository";
+import { authorize, type Scope } from "@/modules/tenancy/types";
+import {
+  enqueueMessageTx,
+  findNotificationSettings,
+  getNotificationLocale,
+  getNotificationTimezone,
+} from "./repository";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  nextDeliveryAt,
+  type NotificationPreferences,
+} from "./settings";
+import { messagingAuditActions } from "./audit";
+import {
+  formatWeeklyParentReport,
+  type WeeklyReportAttendanceStatus,
+  type WeeklyReportExamItem,
+  type WeeklyReportHomeworkStatus,
+} from "./weekly-report-template";
+import type { UpdateWeeklyReportInput } from "./schemas";
+import type { RequestContext } from "./service";
+
+export type WeeklyReportMissingField = "attendance" | "homework" | "behavior" | "exam";
+
+export interface SessionWeeklyReportItem {
+  reportId: string;
+  sessionId: string;
+  studentId: string;
+  studentName: string;
+  weekLabel: string;
+  status: string;
+  attendanceStatus: WeeklyReportAttendanceStatus | null;
+  homeworkStatus: WeeklyReportHomeworkStatus | null;
+  behaviorSummary: string | null;
+  examTotalScore: number | null;
+  examTotalMaxScore: number | null;
+  examDetails: WeeklyReportExamItem[];
+  teacherNotes: string | null;
+  missingFields: WeeklyReportMissingField[];
+  sentAt: string | null;
+}
+
+function context(req: RequestContext | undefined) {
+  return {
+    requestId: req?.requestId ?? newRequestId(),
+    ipHash: req?.ipHash ?? null,
+  };
+}
+
+function preferencesFrom(
+  row:
+    | {
+        enabled: boolean;
+        quietHoursEnabled: boolean;
+        quietHoursStart: string | null;
+        quietHoursEnd: string | null;
+        weeklyReportAutoSend?: boolean;
+        weeklyReportNotifyIncomplete?: boolean;
+      }
+    | null
+    | undefined,
+): NotificationPreferences {
+  if (!row) return DEFAULT_NOTIFICATION_PREFERENCES;
+  return {
+    enabled: row.enabled,
+    quietHoursEnabled: row.quietHoursEnabled,
+    quietHoursStart: row.quietHoursStart,
+    quietHoursEnd: row.quietHoursEnd,
+    weeklyReportAutoSend: row.weeklyReportAutoSend ?? false,
+    weeklyReportNotifyIncomplete: row.weeklyReportNotifyIncomplete ?? true,
+  };
+}
+
+function isoWeekLabel(date: Date, locale: "ar" | "en"): string {
+  const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return locale === "ar" ? `الأسبوع ${weekNo}` : `Week ${weekNo}`;
+}
+
+function formatReportDate(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(date);
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const year = parts.find((p) => p.type === "year")?.value ?? "";
+  return `${day}/${month}/${year}`;
+}
+
+async function computeAndSyncSessionWeeklyReports(
+  scope: Scope,
+  sessionId: string,
+  options: {
+    forceSend?: boolean;
+    notifyIncomplete?: boolean;
+    reqCtx?: RequestContext;
+  } = {},
+): Promise<{
+  items: SessionWeeklyReportItem[];
+  queuedCount: number;
+  incompleteCount: number;
+}> {
+  const ctx = context(options.reqCtx);
+  const settingsRow = await findNotificationSettings(scope);
+  const preferences = preferencesFrom(settingsRow);
+  const [locale, timezone] = await Promise.all([
+    getNotificationLocale(scope),
+    getNotificationTimezone(scope),
+  ]);
+  const deliverAt = nextDeliveryAt(preferences, new Date(), timezone);
+
+  return withScope(scope, async (tx) => {
+    const session = await tx.teachingSession.findFirst({
+      where: { id: sessionId, workspaceId: scope.workspaceId },
+      include: { group: true },
+    });
+    if (!session) throw new AppError("NOT_FOUND");
+
+    // Resolve teacher display name for signature.
+    let teacherName = scope.actorDisplayName;
+    if (session.teacherId) {
+      const teacherUser = await tx.user.findUnique({
+        where: { id: session.teacherId },
+        select: { name: true },
+      });
+      if (teacherUser?.name) teacherName = teacherUser.name;
+    } else {
+      const owner = await tx.workspaceMember.findFirst({
+        where: { workspaceId: scope.workspaceId, role: "owner", status: "active", removedAt: null },
+        select: { user: { select: { name: true } } },
+      });
+      if (owner?.user?.name) teacherName = owner.user.name;
+    }
+
+    // Determine session roster (session attendees + group enrollments + attendance marks).
+    const [attendees, enrollments, marks, existingReports] = await Promise.all([
+      tx.sessionAttendee.findMany({
+        where: { workspaceId: scope.workspaceId, sessionId },
+        include: { student: { select: { id: true, firstName: true, lastName: true, archivedAt: true } } },
+      }),
+      session.groupId
+        ? tx.enrollment.findMany({
+            where: { workspaceId: scope.workspaceId, groupId: session.groupId, leftAt: null },
+            include: { student: { select: { id: true, firstName: true, lastName: true, archivedAt: true } } },
+          })
+        : Promise.resolve([]),
+      tx.attendanceMark.findMany({
+        where: { workspaceId: scope.workspaceId, sessionId },
+        include: { student: { select: { id: true, firstName: true, lastName: true, archivedAt: true } } },
+      }),
+      tx.weeklyParentReport.findMany({
+        where: { workspaceId: scope.workspaceId, sessionId },
+      }),
+    ]);
+
+    const studentMap = new Map<string, { id: string; name: string }>();
+    for (const row of [...attendees, ...enrollments, ...marks]) {
+      if (row.student.archivedAt) continue;
+      studentMap.set(row.student.id, {
+        id: row.student.id,
+        name: `${row.student.firstName} ${row.student.lastName}`,
+      });
+    }
+
+    const markByStudent = new Map(marks.map((m) => [m.studentId, m.mark as WeeklyReportAttendanceStatus]));
+    const reportByStudent = new Map(existingReports.map((r) => [r.studentId, r]));
+
+    // Look up homework and assessments in the 7-day window ending on session date.
+    const windowEnd = new Date(session.startsAt.getTime() + 24 * 60 * 60 * 1000);
+    const windowStart = new Date(session.startsAt.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [sessionCompletionMarks, groupHomeworks, groupAssessments] = await Promise.all([
+      tx.homeworkCompletionMark.findMany({
+        where: { workspaceId: scope.workspaceId, sessionId },
+      }),
+      session.groupId
+        ? tx.homework.findMany({
+            where: {
+              workspaceId: scope.workspaceId,
+              groupId: session.groupId,
+              archivedAt: null,
+              status: "active",
+              dueAt: { gte: windowStart, lte: windowEnd },
+            },
+            orderBy: { dueAt: "desc" },
+            take: 1,
+            include: {
+              completionMarks: true,
+              submissions: true,
+            },
+          })
+        : Promise.resolve([]),
+      session.groupId
+        ? tx.assessment.findMany({
+            where: {
+              workspaceId: scope.workspaceId,
+              groupId: session.groupId,
+              date: { gte: windowStart, lte: windowEnd },
+            },
+            orderBy: { date: "asc" },
+            include: {
+              scores: true,
+              topicResults: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const sessionHwMarkByStudent = new Map(
+      sessionCompletionMarks.map((m) => [m.studentId, m.status as WeeklyReportHomeworkStatus]),
+    );
+    const activeHomework = groupHomeworks[0] ?? null;
+
+    const defaultWeekLabel = isoWeekLabel(session.startsAt, locale);
+    const dateFormatted = formatReportDate(session.startsAt, timezone);
+
+    const items: SessionWeeklyReportItem[] = [];
+    let queuedCount = 0;
+    let incompleteCount = 0;
+
+    for (const student of studentMap.values()) {
+      const existing = reportByStudent.get(student.id);
+      const attendanceStatus = markByStudent.get(student.id) ?? null;
+
+      let homeworkStatus: WeeklyReportHomeworkStatus | null =
+        sessionHwMarkByStudent.get(student.id) ?? null;
+      const homeworkRequired = sessionCompletionMarks.length > 0 || activeHomework !== null;
+      if (!homeworkStatus && activeHomework) {
+        const mark = activeHomework.completionMarks.find((m) => m.studentId === student.id);
+        if (mark) {
+          homeworkStatus = mark.status as WeeklyReportHomeworkStatus;
+        } else {
+          const sub = activeHomework.submissions.find((s) => s.studentId === student.id);
+          if (sub) {
+            homeworkStatus = sub.status as WeeklyReportHomeworkStatus;
+          }
+        }
+      }
+      if (!homeworkRequired) homeworkStatus = null;
+
+      const examRequired = groupAssessments.length > 0;
+      let examMissing = false;
+      let examTotalScore: number | null = null;
+      let examTotalMaxScore: number | null = null;
+      const examDetails: WeeklyReportExamItem[] = [];
+
+      if (examRequired) {
+        let totalScore = 0;
+        let totalMax = 0;
+        let hasAnyScore = false;
+        for (const assessment of groupAssessments) {
+          const scoreRow = assessment.scores.find((s) => s.studentId === student.id);
+          if (!scoreRow || scoreRow.status === "missing" || scoreRow.score === null) {
+            examMissing = true;
+            continue;
+          }
+          hasAnyScore = true;
+          const numericScore = Number(scoreRow.score);
+          const numericMax = Number(assessment.maxScore);
+          totalScore += numericScore;
+          totalMax += numericMax;
+
+          const topics = assessment.topicResults.filter((t) => t.studentId === student.id);
+          if (topics.length > 0) {
+            for (const topic of topics) {
+              const totalQ = topic.correctCount + topic.incorrectCount;
+              if (totalQ > 0) {
+                examDetails.push({
+                  label: topic.topic,
+                  score: topic.correctCount,
+                  maxScore: totalQ,
+                });
+              }
+            }
+          } else {
+            examDetails.push({
+              label: assessment.title,
+              score: numericScore,
+              maxScore: numericMax,
+            });
+          }
+        }
+        if (hasAnyScore && !examMissing) {
+          examTotalScore = totalScore;
+          examTotalMaxScore = totalMax;
+        }
+      }
+
+      const behaviorSummary = existing?.behaviorSummary ?? null;
+      const teacherNotes = existing?.teacherNotes ?? null;
+      const weekLabel = existing?.weekLabel ?? defaultWeekLabel;
+
+      const missingFields: WeeklyReportMissingField[] = [];
+      if (!attendanceStatus) missingFields.push("attendance");
+      if (homeworkRequired && !homeworkStatus) missingFields.push("homework");
+      if (!behaviorSummary || behaviorSummary.trim().length === 0) missingFields.push("behavior");
+      if (examRequired && examMissing) missingFields.push("exam");
+
+      if (missingFields.length > 0) {
+        incompleteCount += 1;
+      }
+
+      let status = existing?.status ?? "draft";
+      let outboxId = existing?.outboxId ?? null;
+      let sentAt = existing?.sentAt ?? null;
+
+      const shouldAutoSend =
+        missingFields.length === 0 &&
+        status !== "sent" &&
+        preferences.enabled &&
+        (options.forceSend === true || preferences.weeklyReportAutoSend);
+
+      if (shouldAutoSend && attendanceStatus && behaviorSummary) {
+        const guardian = await tx.guardian.findFirst({
+          where: {
+            workspaceId: scope.workspaceId,
+            studentId: student.id,
+            isAuthorized: true,
+            optOut: false,
+          },
+          orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+        });
+
+        if (guardian) {
+          const idempotencyKey = `weekly_report_${sessionId}_${student.id}`;
+          const existingOutbox = await tx.messageOutbox.findFirst({
+            where: { workspaceId: scope.workspaceId, idempotencyKey },
+            select: { id: true },
+          });
+
+          if (!existingOutbox) {
+            const body = formatWeeklyParentReport({
+              studentName: student.name,
+              weekLabel,
+              dateFormatted,
+              attendanceStatus,
+              homeworkStatus,
+              behaviorSummary,
+              examTotalScore,
+              examTotalMaxScore,
+              examDetails,
+              teacherNotes,
+              teacherName,
+            });
+
+            const outbox = await enqueueMessageTx(tx, {
+              workspaceId: scope.workspaceId,
+              studentId: student.id,
+              guardianId: guardian.id,
+              type: "weekly_parent_report",
+              templateKey: "weekly_parent_report",
+              locale: "ar",
+              to: guardian.phoneE164,
+              body,
+              idempotencyKey,
+              nextRetryAt: deliverAt,
+              metadata: { sessionId, weekLabel },
+            });
+
+            await writeAuditEvent(tx, {
+              workspaceId: scope.workspaceId,
+              actorUserId: scope.actorUserId,
+              actorDisplayName: scope.actorDisplayName,
+              actorType: "user",
+              entityType: "message_outbox",
+              entityId: outbox.id,
+              action: messagingAuditActions.notificationEnqueued,
+              diff: {
+                studentId: student.id,
+                guardianId: guardian.id,
+                type: "weekly_parent_report",
+                channel: "whatsapp",
+              },
+              requestId: ctx.requestId,
+              ipHash: ctx.ipHash,
+            });
+
+            outboxId = outbox.id;
+            sentAt = new Date();
+            status = "sent";
+            queuedCount += 1;
+          } else {
+            outboxId = existingOutbox.id;
+            status = "sent";
+            sentAt = sentAt ?? new Date();
+          }
+        }
+      }
+
+      const saved = await tx.weeklyParentReport.upsert({
+        where: { sessionId_studentId: { sessionId, studentId: student.id } },
+        create: {
+          id: crypto.randomUUID(),
+          workspaceId: scope.workspaceId,
+          sessionId,
+          studentId: student.id,
+          weekLabel,
+          behaviorSummary,
+          teacherNotes,
+          status,
+          missingFields,
+          outboxId,
+          sentAt,
+        },
+        update: {
+          weekLabel,
+          status,
+          missingFields,
+          outboxId,
+          sentAt,
+        },
+      });
+
+      items.push({
+        reportId: saved.id,
+        sessionId,
+        studentId: student.id,
+        studentName: student.name,
+        weekLabel,
+        status: saved.status,
+        attendanceStatus,
+        homeworkStatus,
+        behaviorSummary,
+        examTotalScore,
+        examTotalMaxScore,
+        examDetails,
+        teacherNotes,
+        missingFields,
+        sentAt: saved.sentAt ? saved.sentAt.toISOString() : null,
+      });
+    }
+
+    // Notify teacher and assistants when any student's weekly report is incomplete.
+    if (
+      incompleteCount > 0 &&
+      options.notifyIncomplete !== false &&
+      preferences.weeklyReportNotifyIncomplete
+    ) {
+      const staff = await tx.workspaceMember.findMany({
+        where: {
+          workspaceId: scope.workspaceId,
+          status: "active",
+          removedAt: null,
+          role: { in: ["owner", "assistant"] },
+        },
+        select: { userId: true },
+      });
+
+      const groupLabel = session.group?.name ?? "";
+      for (const member of staff) {
+        await createNotificationTx(tx, scope.workspaceId, {
+          recipientUserId: member.userId,
+          type: "weekly_report_incomplete",
+          severity: "warning",
+          title:
+            locale === "ar"
+              ? `تقرير أسبوعي غير مكتمل (${groupLabel || dateFormatted})`
+              : `Incomplete weekly report (${groupLabel || dateFormatted})`,
+          body:
+            locale === "ar"
+              ? `يوجد ${incompleteCount} طالب ببيانات غير مكتملة في التقرير الأسبوعي للحصة. يرجى استكمالها للإرسال.`
+              : `${incompleteCount} student(s) have incomplete weekly report fields for this session.`,
+          entityType: "teaching_session",
+          entityId: sessionId,
+          dedupeKey: `weekly_report_incomplete:${sessionId}:${member.userId}`,
+          metadata: { sessionId, incompleteCount },
+        });
+      }
+    }
+
+    return { items, queuedCount, incompleteCount };
+  });
+}
+
+export async function evaluateSessionWeeklyReports(
+  scope: Scope,
+  sessionId: string,
+  reqCtx?: RequestContext,
+) {
+  return computeAndSyncSessionWeeklyReports(scope, sessionId, {
+    notifyIncomplete: true,
+    reqCtx,
+  });
+}
+
+export async function listSessionWeeklyReports(scope: Scope, sessionId: string) {
+  authorize(scope, "messages", "read");
+  return computeAndSyncSessionWeeklyReports(scope, sessionId, {
+    notifyIncomplete: false,
+  });
+}
+
+export async function updateStudentWeeklyReport(
+  scope: Scope,
+  input: UpdateWeeklyReportInput,
+  reqCtx?: RequestContext,
+) {
+  authorize(scope, "messages", "write");
+
+  await withScope(scope, async (tx) => {
+    const existing = await tx.weeklyParentReport.findUnique({
+      where: {
+        sessionId_studentId: {
+          sessionId: input.sessionId,
+          studentId: input.studentId,
+        },
+      },
+    });
+
+    const now = new Date();
+    await tx.weeklyParentReport.upsert({
+      where: {
+        sessionId_studentId: {
+          sessionId: input.sessionId,
+          studentId: input.studentId,
+        },
+      },
+      create: {
+        id: crypto.randomUUID(),
+        workspaceId: scope.workspaceId,
+        sessionId: input.sessionId,
+        studentId: input.studentId,
+        weekLabel: input.weekLabel ?? null,
+        behaviorSummary: input.behaviorSummary ?? null,
+        teacherNotes: input.teacherNotes ?? null,
+        completedBy: scope.actorUserId,
+        completedAt: now,
+      },
+      update: {
+        ...(input.weekLabel !== undefined ? { weekLabel: input.weekLabel } : {}),
+        ...(input.behaviorSummary !== undefined
+          ? { behaviorSummary: input.behaviorSummary }
+          : {}),
+        ...(input.teacherNotes !== undefined ? { teacherNotes: input.teacherNotes } : {}),
+        completedBy: scope.actorUserId,
+        completedAt: now,
+      },
+    });
+
+    return existing;
+  });
+
+  return computeAndSyncSessionWeeklyReports(scope, input.sessionId, {
+    forceSend: input.sendNow === true,
+    notifyIncomplete: false,
+    reqCtx,
+  });
+}
+
+export async function sendReadySessionWeeklyReports(
+  scope: Scope,
+  sessionId: string,
+  reqCtx?: RequestContext,
+) {
+  authorize(scope, "messages", "write");
+  return computeAndSyncSessionWeeklyReports(scope, sessionId, {
+    forceSend: true,
+    notifyIncomplete: true,
+    reqCtx,
+  });
+}

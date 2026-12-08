@@ -32,6 +32,8 @@ export type CreateNotificationInput = {
     | "billing_submission_approved"
     | "billing_submission_rejected"
     | "billing_submission_flagged"
+    | "weekly_parent_report"
+    | "weekly_report_incomplete"
     | "general";
   severity?: "info" | "warning" | "critical";
   messageKey?: string | null;

@@ -50,6 +50,7 @@ export const TENANT_TABLES = [
   "message_outbox",
   "notification_settings",
   "notification_log",
+  "weekly_parent_report",
   "video_lesson",
   "video_group_access",
   "video_student_access",

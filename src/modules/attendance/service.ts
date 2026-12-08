@@ -25,6 +25,10 @@ import {
   validateStudentQrAgainstRecord,
 } from "./student-qr";
 import { attendanceAuditActions } from "./audit";
+import {
+  enqueueSessionAttendanceFinishedNotifications,
+  evaluateSessionWeeklyReports,
+} from "@/modules/messaging";
 import { getSessionHomeworkContextTx } from "@/modules/homework";
 
 import { createAttendanceNotification } from "@/modules/notifications";
@@ -440,6 +444,32 @@ export async function closeSessionAttendance(scope: Scope, input: CloseSessionIn
     return s;
   });
 
+  let notificationsQueued = 0;
+  let weeklyReportsQueued = 0;
+  let weeklyReportsIncomplete = 0;
+  try {
+    const notifyResult = await enqueueSessionAttendanceFinishedNotifications(
+      scope,
+      input.sessionId,
+      ctx,
+    );
+    notificationsQueued = notifyResult.queued;
+  } catch {
+    // Session attendance closure must never fail if messaging is disabled or unavailable.
+  }
+
+  try {
+    const weeklyResult = await evaluateSessionWeeklyReports(
+      scope,
+      input.sessionId,
+      ctx,
+    );
+    weeklyReportsQueued = weeklyResult.queuedCount;
+    weeklyReportsIncomplete = weeklyResult.incompleteCount;
+  } catch {
+    // Session attendance closure must never fail if weekly report evaluation fails.
+  }
+
   const counts = {
     present: roster.filter((r) => r.mark === "present").length,
     late: roster.filter((r) => r.mark === "late").length,
@@ -449,7 +479,13 @@ export async function closeSessionAttendance(scope: Scope, input: CloseSessionIn
     total: roster.length,
   };
 
-  return { session: updated, summary: counts };
+  return {
+    session: updated,
+    summary: counts,
+    notificationsQueued,
+    weeklyReportsQueued,
+    weeklyReportsIncomplete,
+  };
 }
 
 export async function issueQrToken(scope: Scope, input: IssueQrTokenInput, reqCtx?: RequestContext) {

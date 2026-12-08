@@ -20,6 +20,8 @@ export const NotificationTypeSchema = z.enum([
   "billing_submission_approved",
   "billing_submission_rejected",
   "billing_submission_flagged",
+  "weekly_parent_report",
+  "weekly_report_incomplete",
   "general",
 ]);
 
@@ -59,6 +61,8 @@ export const notificationSettingsSchema = z
     quietHoursEnabled: z.boolean(),
     quietHoursStart: quietTime.nullable().default(null),
     quietHoursEnd: quietTime.nullable().default(null),
+    weeklyReportAutoSend: z.boolean().optional(),
+    weeklyReportNotifyIncomplete: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (!value.quietHoursEnabled) return;
@@ -109,6 +113,25 @@ export const createGuardianSchema = z.object({
 
 export type GuardianQuery = z.infer<typeof guardianQuerySchema>;
 export type CreateGuardianInput = z.infer<typeof createGuardianSchema>;
+
+export const WeeklyReportQuerySchema = z.object({
+  sessionId: z.string().uuid(),
+});
+
+export const UpdateWeeklyReportSchema = z.object({
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  weekLabel: z.string().trim().min(1).max(60).optional(),
+  behaviorSummary: z.string().trim().min(1).max(500).optional(),
+  teacherNotes: z.string().trim().max(1000).nullable().optional(),
+  sendNow: z.boolean().optional(),
+});
+
+export const SendSessionWeeklyReportsSchema = z.object({
+  sessionId: z.string().uuid(),
+});
+
+export type UpdateWeeklyReportInput = z.infer<typeof UpdateWeeklyReportSchema>;
 
 export function fieldErrorsFrom(error: z.ZodError): Record<string, string[]> {
   const fields: Record<string, string[]> = {};

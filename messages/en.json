@@ -782,9 +782,43 @@
     "recordType": "Record type",
     "empty": "No audit events have been recorded."
   },
+  "WeeklyReports": {
+    "title": "Weekly Parent Reports",
+    "subtitle": "Complete behavior and notes for each student; ready reports are sent via WhatsApp.",
+    "refresh": "Refresh",
+    "sendAllReady": "Send ready ({count})",
+    "empty": "No students found for this session.",
+    "statusSent": "Sent",
+    "statusReady": "Ready",
+    "statusIncomplete": "Incomplete",
+    "behaviorLabel": "Behavior & participation",
+    "behaviorPlaceholder": "e.g. Committed and engaged during class",
+    "behaviorPresetGood": "ملتزم ومتفاعل أثناء الحصة",
+    "usePresetGood": "Use default",
+    "notesLabel": "Teacher notes (optional)",
+    "notesPlaceholder": "Optional notes for parent",
+    "save": "Save",
+    "saveAndSend": "Save & send",
+    "behaviorRequired": "Please enter behavior & participation first.",
+    "savedSuccess": "Weekly report updated",
+    "sentSuccess": "Weekly report queued for WhatsApp",
+    "batchQueued": "Queued {count} weekly report(s) for WhatsApp",
+    "missing": {
+      "attendance": "Missing attendance",
+      "homework": "Missing homework",
+      "behavior": "Missing behavior",
+      "exam": "Missing exam score"
+    }
+  },
   "MessagingOutbox": {
     "tabOutbox": "Message outbox",
     "tabLogs": "Delivery logs",
+    "tabSettings": "Report settings",
+    "settingsEnabled": "Enable parent WhatsApp notifications",
+    "settingsWeeklyAutoSend": "Auto-send weekly parent reports when complete",
+    "settingsWeeklyNotifyIncomplete": "Notify teacher & assistant when weekly report is incomplete",
+    "settingsSave": "Save settings",
+    "settingsSaved": "Settings saved",
     "all": "All",
     "empty": "No messages in the outbox.",
     "logsEmpty": "No delivery log entries yet.",
@@ -838,6 +872,8 @@
       "session_unrecorded": "Unrecorded session",
       "homework_due_soon": "Homework due soon",
       "assessment_pending_grades": "Pending grades",
+      "weekly_parent_report": "Weekly parent report",
+      "weekly_report_incomplete": "Incomplete weekly parent report",
       "backup_ready": "Backup ready",
       "export_ready": "Export ready",
       "general": "General notification",
@@ -3445,6 +3481,72 @@
       "manual_pending": "Awaiting manual grading",
       "graded": "Graded",
       "expired": "Ended"
+    }
+  },
+  "Legal": {
+    "eyebrow": "Legal",
+    "privacyTitle": "Privacy Notice",
+    "termsTitle": "Terms of Service",
+    "privacyIntro": "This notice explains how Kashkol handles data when you use the service.",
+    "termsIntro": "These terms describe the basic rules for using Kashkol.",
+    "disclaimer": "These pages are product drafts for transparency. They are not legal sign-off and must be reviewed by qualified legal counsel before being treated as final published legal terms.",
+    "draftTitle": "Draft pending legal review",
+    "draftBody": "This content is provided to make the current product behavior visible. It has not been signed off by a legal reviewer and must not be treated as final legal advice or an approved privacy notice/terms of service.",
+    "privacy": {
+      "sections": {
+        "data": {
+          "title": "Data we handle",
+          "body": "Kashkol stores workspace data you enter, such as students, groups, sessions, attendance, homework, assessments, files, and related operational records. It also stores account and security data needed to sign you in and protect the workspace."
+        },
+        "use": {
+          "title": "How data is used",
+          "body": "Data is used to operate the product features you request, enforce permissions and tenant isolation, maintain audit records, and provide support or operational diagnostics where configured."
+        },
+        "sharing": {
+          "title": "Sharing and processors",
+          "body": "Kashkol does not sell personal data. Data may be processed by infrastructure or integration providers you configure, such as hosting, email, file storage, or scanning services, only as needed to provide the requested functionality."
+        },
+        "retention": {
+          "title": "Retention and deletion",
+          "body": "Data retention follows product behavior and configured operational policies. Workspace export and deletion flows are product features when available; backup retention and legal obligations may require limited retained copies for defined periods."
+        },
+        "rights": {
+          "title": "Your rights and requests",
+          "body": "Workspace owners can use available product controls for export and deletion requests. For legal privacy rights requests, contact the workspace owner or the service operator through the configured support channel."
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "For privacy questions, contact the Kashkol operator using the support channel configured for your deployment. Do not send sensitive student data by insecure email unless instructed by your operator."
+        }
+      }
+    },
+    "terms": {
+      "sections": {
+        "service": {
+          "title": "Service",
+          "body": "Kashkol provides tools for managing teaching operations. Features may change as the product evolves, and unavailable capabilities must not be represented as active."
+        },
+        "accounts": {
+          "title": "Accounts and responsibility",
+          "body": "You are responsible for keeping your account credentials secure, for the accuracy of data you enter, and for ensuring you have authority to store student and family information in the workspace."
+        },
+        "acceptableUse": {
+          "title": "Acceptable use",
+          "body": "You must not misuse the service, attempt unauthorized access, bypass tenant boundaries, upload unlawful content, or use Kashkol to send unsolicited or unlawful communications."
+        },
+        "billing": {
+          "title": "Billing",
+          "body": "Any platform billing or subscription terms shown in the product apply only as actually implemented and configured. Manual payment verification does not imply automatic bank or payment-gateway confirmation."
+        },
+        "availability": {
+          "title": "Availability and changes",
+          "body": "We aim for reliable service, but availability, maintenance, and integrations may vary by environment and configuration. Critical changes should be verified before relying on them in production."
+        },
+        "contact": {
+          "title": "Contact",
+          "body": "For terms questions, contact the Kashkol operator using the support channel configured for your deployment."
+        }
+      }
     }
   }
 }

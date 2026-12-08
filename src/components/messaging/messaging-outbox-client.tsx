@@ -80,11 +80,27 @@ function FormattedTimestamp({ iso }: { iso: string }) {
   );
 }
 
+type SettingsPreferences = {
+  enabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+  weeklyReportAutoSend: boolean;
+  weeklyReportNotifyIncomplete: boolean;
+};
+
+type SettingsResponse = {
+  preferences: SettingsPreferences;
+};
+
 export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
   const t = useTranslations("MessagingOutbox");
-  const [tab, setTab] = useState<"outbox" | "logs">("outbox");
+  const [tab, setTab] = useState<"outbox" | "logs" | "settings">("outbox");
   const [items, setItems] = useState<OutboxItem[]>([]);
   const [logs, setLogs] = useState<LogItem[]>([]);
+  const [settings, setSettings] = useState<SettingsPreferences | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -109,7 +125,9 @@ export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
     const url =
       tab === "outbox"
         ? `/api/messaging/outbox${statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ""}`
-        : "/api/messaging/logs";
+        : tab === "logs"
+          ? "/api/messaging/logs"
+          : "/api/messaging/settings";
 
     fetch(url, { cache: "no-store" })
       .then(async (res) => {
@@ -119,10 +137,14 @@ export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
           if (!active) return;
           setItems(json.data.items ?? []);
           setTotal(json.data.total ?? 0);
-        } else {
+        } else if (tab === "logs") {
           const json = (await res.json()) as LogsResponse;
           if (!active) return;
           setLogs(json.data ?? []);
+        } else {
+          const json = (await res.json()) as SettingsResponse;
+          if (!active) return;
+          setSettings(json.preferences);
         }
       })
       .finally(() => {
@@ -134,10 +156,30 @@ export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
     };
   }, [tab, statusFilter]);
 
-  function selectTab(next: "outbox" | "logs") {
+  function selectTab(next: "outbox" | "logs" | "settings") {
     if (next === tab) return;
     setLoading(true);
+    setSettingsSaved(false);
     setTab(next);
+  }
+
+  async function saveSettings(next: SettingsPreferences) {
+    setSavingSettings(true);
+    setSettingsSaved(false);
+    try {
+      const res = await fetch("/api/messaging/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as SettingsResponse;
+        setSettings(json.preferences);
+        setSettingsSaved(true);
+      }
+    } finally {
+      setSavingSettings(false);
+    }
   }
 
   function selectStatus(next: string) {
@@ -182,6 +224,13 @@ export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
           onClick={() => selectTab("logs")}
         >
           {t("tabLogs")}
+        </button>
+        <button
+          type="button"
+          className={`text-sm font-medium px-3 py-1 rounded-md ${tab === "settings" ? "bg-[var(--primary)] text-white" : "text-muted hover:text-foreground"}`}
+          onClick={() => selectTab("settings")}
+        >
+          {t("tabSettings")}
         </button>
       </div>
 
@@ -311,6 +360,60 @@ export function MessagingOutboxClient({ canRetry }: { canRetry: boolean }) {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "settings" && (
+        <>
+          {loading || !settings ? (
+            <div className="flex justify-center py-8">
+              <Spinner className="w-6 h-6" />
+            </div>
+          ) : (
+            <div className="space-y-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">
+              <label className="flex items-center justify-between gap-3">
+                <span>{t("settingsEnabled")}</span>
+                <input
+                  type="checkbox"
+                  checked={settings.enabled}
+                  onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3">
+                <span>{t("settingsWeeklyAutoSend")}</span>
+                <input
+                  type="checkbox"
+                  checked={settings.weeklyReportAutoSend}
+                  onChange={(e) =>
+                    setSettings({ ...settings, weeklyReportAutoSend: e.target.checked })
+                  }
+                />
+              </label>
+              <label className="flex items-center justify-between gap-3">
+                <span>{t("settingsWeeklyNotifyIncomplete")}</span>
+                <input
+                  type="checkbox"
+                  checked={settings.weeklyReportNotifyIncomplete}
+                  onChange={(e) =>
+                    setSettings({ ...settings, weeklyReportNotifyIncomplete: e.target.checked })
+                  }
+                />
+              </label>
+              <div className="flex items-center justify-end gap-3">
+                {settingsSaved && (
+                  <span className="text-xs text-success">{t("settingsSaved")}</span>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingSettings}
+                  onClick={() => void saveSettings(settings)}
+                >
+                  {savingSettings ? <Spinner className="w-3 h-3" /> : t("settingsSave")}
+                </Button>
+              </div>
             </div>
           )}
         </>

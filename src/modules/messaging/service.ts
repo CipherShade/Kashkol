@@ -59,6 +59,8 @@ function preferencesFrom(
         quietHoursEnabled: boolean;
         quietHoursStart: string | null;
         quietHoursEnd: string | null;
+        weeklyReportAutoSend?: boolean;
+        weeklyReportNotifyIncomplete?: boolean;
       }
     | null
     | undefined,
@@ -69,6 +71,8 @@ function preferencesFrom(
     quietHoursEnabled: row.quietHoursEnabled,
     quietHoursStart: row.quietHoursStart,
     quietHoursEnd: row.quietHoursEnd,
+    weeklyReportAutoSend: row.weeklyReportAutoSend ?? false,
+    weeklyReportNotifyIncomplete: row.weeklyReportNotifyIncomplete ?? true,
   };
 }
 
@@ -105,17 +109,19 @@ export async function updateNotificationSettings(
 ) {
   authorize(scope, "integrations", "write");
   const ctx = context(reqCtx);
-  const next: NotificationPreferences = {
-    enabled: input.enabled,
-    quietHoursEnabled: input.quietHoursEnabled,
-    quietHoursStart: input.quietHoursEnabled ? input.quietHoursStart : null,
-    quietHoursEnd: input.quietHoursEnabled ? input.quietHoursEnd : null,
-  };
-
   const saved = await withScope(scope, async (tx) => {
     const before = preferencesFrom(
       await findNotificationSettingsTx(tx, scope.workspaceId),
     );
+    const next: NotificationPreferences = {
+      enabled: input.enabled,
+      quietHoursEnabled: input.quietHoursEnabled,
+      quietHoursStart: input.quietHoursEnabled ? input.quietHoursStart : null,
+      quietHoursEnd: input.quietHoursEnabled ? input.quietHoursEnd : null,
+      weeklyReportAutoSend: input.weeklyReportAutoSend ?? before.weeklyReportAutoSend,
+      weeklyReportNotifyIncomplete:
+        input.weeklyReportNotifyIncomplete ?? before.weeklyReportNotifyIncomplete,
+    };
     const row = await upsertNotificationSettingsTx(tx, scope.workspaceId, next);
 
     await writeAuditEvent(tx, {
@@ -283,6 +289,131 @@ async function enqueueAttendanceNotificationInternal(
 }
 
 /**
+ * Enqueue WhatsApp attendance notifications for every recorded attendance mark
+ * in a session when session attendance finishes (`closeSessionAttendance`).
+ *
+ * Idempotent per `(sessionId, studentId, mark)`, skips students without an
+ * authorized non-opted-out guardian, and no-ops when notifications are disabled.
+ */
+export async function enqueueSessionAttendanceFinishedNotifications(
+  scope: Scope,
+  sessionId: string,
+  reqCtx?: RequestContext,
+): Promise<{ queued: number; skipped: number }> {
+  const ctx = context(reqCtx);
+  const preferences = preferencesFrom(await findNotificationSettings(scope));
+  if (!preferences.enabled) {
+    return { queued: 0, skipped: 0 };
+  }
+
+  const [locale, timezone] = await Promise.all([
+    getNotificationLocale(scope),
+    getNotificationTimezone(scope),
+  ]);
+  const deliverAt = nextDeliveryAt(preferences, new Date(), timezone);
+
+  return withScope(scope, async (tx) => {
+    const session = await tx.teachingSession.findFirst({
+      where: { id: sessionId, workspaceId: scope.workspaceId },
+      include: { group: true },
+    });
+    if (!session) return { queued: 0, skipped: 0 };
+
+    const marks = await tx.attendanceMark.findMany({
+      where: {
+        workspaceId: scope.workspaceId,
+        sessionId,
+      },
+      include: {
+        student: {
+          select: { id: true, firstName: true, lastName: true },
+        },
+      },
+    });
+
+    let queued = 0;
+    let skipped = 0;
+    const formattedDate = session.startsAt.toLocaleDateString(
+      locale === "ar" ? "ar-EG" : "en-GB",
+      { timeZone: timezone },
+    );
+
+    for (const entry of marks) {
+      const guardian = await tx.guardian.findFirst({
+        where: {
+          workspaceId: scope.workspaceId,
+          studentId: entry.studentId,
+          isAuthorized: true,
+          optOut: false,
+        },
+        orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+      });
+      if (!guardian) {
+        skipped += 1;
+        continue;
+      }
+
+      const idempotencyKey = `att_${sessionId}_${entry.studentId}_${entry.mark}`;
+      const existing = await tx.messageOutbox.findFirst({
+        where: { workspaceId: scope.workspaceId, idempotencyKey },
+        select: { id: true },
+      });
+      if (existing) {
+        skipped += 1;
+        continue;
+      }
+
+      const templateKey = `attendance_${entry.mark}` as TemplateKey;
+      const body = renderTemplate(templateKey, locale, {
+        guardianName: guardian.firstName,
+        studentName: `${entry.student.firstName} ${entry.student.lastName}`,
+        groupName: session.group?.name || "",
+        date: formattedDate,
+      });
+
+      const outbox = await enqueueMessageTx(tx, {
+        workspaceId: scope.workspaceId,
+        studentId: entry.studentId,
+        guardianId: guardian.id,
+        type: attendanceTypeForMark(entry.mark),
+        templateKey,
+        locale,
+        to: guardian.phoneE164,
+        body,
+        idempotencyKey,
+        nextRetryAt: deliverAt,
+        metadata: {
+          sessionId,
+          mark: entry.mark,
+        },
+      });
+
+      await writeAuditEvent(tx, {
+        workspaceId: scope.workspaceId,
+        actorUserId: scope.actorUserId,
+        actorDisplayName: scope.actorDisplayName,
+        actorType: "user",
+        entityType: "message_outbox",
+        entityId: outbox.id,
+        action: messagingAuditActions.notificationEnqueued,
+        diff: {
+          studentId: entry.studentId,
+          guardianId: guardian.id,
+          type: templateKey,
+          channel: "whatsapp",
+        },
+        requestId: ctx.requestId,
+        ipHash: ctx.ipHash,
+      });
+
+      queued += 1;
+    }
+
+    return { queued, skipped };
+  });
+}
+
+/**
  * Guardian records are student data: reading them requires `students:read` and
  * writing them requires `students:write`. The `/api/messaging/guardians` route
  * used to call the repository directly, which let any workspace member bypass
@@ -428,6 +559,11 @@ export async function processOutboxBatch(scope: Scope, limit: number = 10) {
 
   const results: Array<Record<string, unknown>> = [];
 
+  const deliverable: Array<{
+    entry: (typeof claimed)[number];
+    adapter: ReturnType<typeof getMessageAdapter>;
+  }> = [];
+
   for (const entry of claimed) {
     const { message } = entry;
 
@@ -444,13 +580,50 @@ export async function processOutboxBatch(scope: Scope, limit: number = 10) {
       continue;
     }
 
-    const adapter = getMessageAdapter(message.channel);
-    const sendResult = await adapter.send({
-      to: message.to,
-      body: message.body,
-      templateKey: message.templateKey,
-      locale: message.locale,
-    });
+    deliverable.push({ entry, adapter: getMessageAdapter(message.channel) });
+  }
+
+  // Group deliverable messages by adapter so batch-capable adapters (e.g. WAPilot
+  // Campaigns API) can dispatch a batch in a single campaign.
+  const sendOutcomes = new Map<string, Awaited<ReturnType<ReturnType<typeof getMessageAdapter>["send"]>>>();
+  const byAdapter = new Map<ReturnType<typeof getMessageAdapter>, typeof deliverable>();
+  for (const item of deliverable) {
+    const list = byAdapter.get(item.adapter) ?? [];
+    list.push(item);
+    byAdapter.set(item.adapter, list);
+  }
+
+  for (const [adapter, items] of byAdapter) {
+    const paramsList = items.map(({ entry }) => ({
+      to: entry.message.to,
+      body: entry.message.body,
+      templateKey: entry.message.templateKey,
+      locale: entry.message.locale,
+    }));
+
+    if (adapter.sendBatch && items.length > 1) {
+      const batchResults = await adapter.sendBatch(paramsList);
+      items.forEach(({ entry }, idx) => {
+        sendOutcomes.set(
+          entry.message.id,
+          batchResults[idx] ?? { success: false, error: "Missing batch result", permanent: false },
+        );
+      });
+    } else {
+      for (let i = 0; i < items.length; i++) {
+        const res = await adapter.send(paramsList[i]);
+        sendOutcomes.set(items[i].entry.message.id, res);
+      }
+    }
+  }
+
+  for (const { entry, adapter } of deliverable) {
+    const { message } = entry;
+    const sendResult = sendOutcomes.get(message.id) ?? {
+      success: false,
+      error: "Missing send outcome",
+      permanent: false,
+    };
 
     await withScope(scope, async (tx) => {
       if (sendResult.success) {
