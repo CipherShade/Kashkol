@@ -20,6 +20,7 @@ export const BUILT_APP_PATHS = [
   "/app/billing",
   "/app/files",
   "/app/reports",
+  "/app/reports/whatsapp",
   "/app/follow-ups",
   "/app/audit",
   "/app/team",
