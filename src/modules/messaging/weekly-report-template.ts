@@ -6,7 +6,8 @@ export type WeeklyReportHomeworkStatus =
   | "reviewed"
   | "partial"
   | "not_completed"
-  | "not_submitted";
+  | "not_submitted"
+  | "missing";
 
 export interface WeeklyReportExamItem {
   label: string;
@@ -18,17 +19,18 @@ export interface WeeklyParentReportTemplateInput {
   studentName: string;
   weekLabel: string;
   dateFormatted: string;
-  attendanceStatus: WeeklyReportAttendanceStatus;
+  attendanceStatus: WeeklyReportAttendanceStatus | null;
   homeworkStatus?: WeeklyReportHomeworkStatus | null;
-  behaviorSummary: string;
+  behaviorSummary?: string | null;
   examTotalScore?: number | null;
   examTotalMaxScore?: number | null;
+  examMissing?: boolean;
   examDetails?: readonly WeeklyReportExamItem[];
   teacherNotes?: string | null;
   teacherName: string;
 }
 
-function formatAttendanceLine(status: WeeklyReportAttendanceStatus): string {
+function formatAttendanceLine(status: WeeklyReportAttendanceStatus | null): string {
   switch (status) {
     case "present":
       return "✅ الحضور: حاضر";
@@ -38,6 +40,8 @@ function formatAttendanceLine(status: WeeklyReportAttendanceStatus): string {
       return "❌ الحضور: غائب";
     case "excused":
       return "📋 الحضور: غياب بعذر";
+    case null:
+      return "✅ الحضور: لا يوجد";
   }
 }
 
@@ -53,6 +57,8 @@ function formatHomeworkLine(status: WeeklyReportHomeworkStatus | null | undefine
     case "not_completed":
     case "not_submitted":
       return "📝 الواجب: لم يتم التسليم";
+    case "missing":
+      return "📝 الواجب: لا يوجد";
   }
 }
 
@@ -63,10 +69,15 @@ function formatScoreNumber(value: number): string {
 /**
  * Render the Arabic weekly parent report WhatsApp message.
  *
- * Matches the exact structure requested for parent follow-up reports, omitting
- * optional sections (such as teacher notes or exam breakdown) when absent.
+ * When a report is force-sent before all sections are completed, any missing
+ * section renders as `لا يوجد`.
  */
 export function formatWeeklyParentReport(input: WeeklyParentReportTemplateInput): string {
+  const behaviorText =
+    input.behaviorSummary && input.behaviorSummary.trim().length > 0
+      ? input.behaviorSummary.trim()
+      : "لا يوجد";
+
   const blocks: string[] = [
     `📊 *تقرير المتابعة الأسبوعي لبطلنا: ${input.studentName}*`,
     `📅 *الأسبوع:* ${input.weekLabel} | *التاريخ:* ${input.dateFormatted}`,
@@ -78,7 +89,7 @@ export function formatWeeklyParentReport(input: WeeklyParentReportTemplateInput)
     blocks.push(homeworkLine);
   }
 
-  blocks.push(`💡 السلوك والمشاركة: ${input.behaviorSummary.trim()}`);
+  blocks.push(`💡 السلوك والمشاركة: ${behaviorText}`);
 
   if (
     input.examTotalScore !== null &&
@@ -89,6 +100,8 @@ export function formatWeeklyParentReport(input: WeeklyParentReportTemplateInput)
     blocks.push(
       `🎯 نتيجة الاختبار: ${formatScoreNumber(input.examTotalScore)} / ${formatScoreNumber(input.examTotalMaxScore)}`,
     );
+  } else if (input.examMissing) {
+    blocks.push("🎯 نتيجة الاختبار: لا يوجد");
   }
 
   if (input.examDetails && input.examDetails.length > 0) {

@@ -7,6 +7,7 @@ import {
   workerPollIntervalMs,
 } from "./drain";
 import { drainNotificationDigests } from "@/modules/notifications/digest";
+import { drainFridayWeeklyReports } from "@/modules/messaging";
 
 /** F-P2-07 rules scan every hour, not on every 30-second poll. */
 const NOTIFICATION_RULES_INTERVAL_MS = 60 * 60 * 1000;
@@ -95,6 +96,12 @@ async function drainAll(
     } catch (error) {
       console.error(`[worker] email digest cycle failed: ${error instanceof Error ? error.name : "unknown"}`);
       digests = { workspaces: 0, sent: 0, skipped: 0 };
+    }
+
+    try {
+      await drainFridayWeeklyReports();
+    } catch (error) {
+      console.error(`[worker] friday weekly reports failed: ${error instanceof Error ? error.name : "unknown"}`);
     }
   }
 

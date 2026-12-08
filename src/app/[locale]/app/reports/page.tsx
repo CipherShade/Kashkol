@@ -29,7 +29,9 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
   const { scope } = await requireStaffSession();
   const t = await getTranslations("Reports");
   const navT = await getTranslations("Nav.items");
+  const wt = await getTranslations("WhatsappReportsPage");
   const canViewPerformance = isAllowed(scope, "grades", "read");
+  const canViewMessages = isAllowed(scope, "messages", "read");
   const availableTypes = [
     isAllowed(scope, "attendance", "read") ? "attendance" : null,
     isAllowed(scope, "students", "read") ? "enrollment" : null,
@@ -72,18 +74,24 @@ export default async function ReportsPage({ params }: { params: Promise<{ locale
         title={t("title")}
         description={t("subtitle")}
         actions={
-          canViewPerformance ? (
-            <nav className="app-route-tabs" aria-label={t("title")}>
-              <Link href="/app/reports" className="app-route-tab" data-active={true}>
-                <Icon name="bar" size={14} />
-                <span>{navT("reports")}</span>
+          <nav className="app-route-tabs" aria-label={t("title")}>
+            <Link href="/app/reports" className="app-route-tab" data-active={true}>
+              <Icon name="bar" size={14} />
+              <span>{navT("reports")}</span>
+            </Link>
+            {canViewMessages && (
+              <Link href="/app/reports/whatsapp" className="app-route-tab" data-active={false}>
+                <Icon name="send" size={14} />
+                <span>{wt("tabLabel")}</span>
               </Link>
+            )}
+            {canViewPerformance && (
               <Link href="/app/performance" className="app-route-tab" data-active={false}>
                 <Icon name="activity" size={14} />
                 <span>{navT("performance")}</span>
               </Link>
-            </nav>
-          ) : undefined
+            )}
+          </nav>
         }
       />
       <ReportsClient

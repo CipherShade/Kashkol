@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatWeeklyParentReport } from "@/modules/messaging/weekly-report-template";
+import { isFridayInCairo } from "@/modules/messaging/weekly-report";
 
 describe("formatWeeklyParentReport", () => {
   it("renders the full Arabic weekly parent report matching the requested template", () => {
@@ -49,5 +50,30 @@ describe("formatWeeklyParentReport", () => {
     expect(message).not.toContain("📝 الواجب:");
     expect(message).not.toContain("🎯 نتيجة الاختبار:");
     expect(message).toContain("📌 ملاحظات المدرس: يرجى مراجعة الدرس الثالث");
+  });
+
+  it("renders (لا يوجد) for missing sections when force-sent", () => {
+    const message = formatWeeklyParentReport({
+      studentName: "سارة محمود",
+      weekLabel: "الأسبوع 8",
+      dateFormatted: "11/12/2026",
+      attendanceStatus: null,
+      homeworkStatus: "missing",
+      behaviorSummary: null,
+      examMissing: true,
+      teacherName: "محمد أحمد",
+    });
+
+    expect(message).toContain("✅ الحضور: لا يوجد");
+    expect(message).toContain("📝 الواجب: لا يوجد");
+    expect(message).toContain("💡 السلوك والمشاركة: لا يوجد");
+    expect(message).toContain("🎯 نتيجة الاختبار: لا يوجد");
+  });
+
+  it("detects Friday in Africa/Cairo timezone", () => {
+    // 2026-12-11 is a Friday in Cairo
+    expect(isFridayInCairo(new Date("2026-12-11T10:00:00+02:00"))).toBe(true);
+    // 2026-12-08 is a Tuesday in Cairo
+    expect(isFridayInCairo(new Date("2026-12-08T10:00:00+02:00"))).toBe(false);
   });
 });

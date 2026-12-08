@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import { AppError } from "@/lib/http/errors";
 import { withScope } from "@/lib/db/scope";
 import { newRequestId } from "@/lib/http/request-id";
+import { createMessagingWorkerScope } from "@/lib/worker/system-actor";
 import { writeAuditEvent } from "@/modules/audit/service";
 import { createNotificationTx } from "@/modules/notifications/repository";
+import { listActiveWorkspaceIdsForWorker } from "@/modules/tenancy/repository";
 import { authorize, type Scope } from "@/modules/tenancy/types";
 import {
   enqueueMessageTx,
@@ -37,13 +39,41 @@ export interface SessionWeeklyReportItem {
   status: string;
   attendanceStatus: WeeklyReportAttendanceStatus | null;
   homeworkStatus: WeeklyReportHomeworkStatus | null;
+  homeworkRequired: boolean;
   behaviorSummary: string | null;
   examTotalScore: number | null;
   examTotalMaxScore: number | null;
+  examRequired: boolean;
+  examMissing: boolean;
   examDetails: WeeklyReportExamItem[];
   teacherNotes: string | null;
   missingFields: WeeklyReportMissingField[];
   sentAt: string | null;
+}
+
+export interface WeeklyReportSessionOverview {
+  sessionId: string;
+  groupName: string;
+  startsAt: string;
+  dateFormatted: string;
+  weekLabel: string;
+  sessionStatus: string;
+  totalStudents: number;
+  sentCount: number;
+  readyCount: number;
+  incompleteCount: number;
+  items: SessionWeeklyReportItem[];
+}
+
+export const EGYPT_TIMEZONE = "Africa/Cairo";
+
+/** True when the current wall-clock day in Egypt (`Africa/Cairo`) is Friday. */
+export function isFridayInCairo(at: Date = new Date()): boolean {
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: EGYPT_TIMEZONE,
+    weekday: "short",
+  }).format(at);
+  return weekday === "Fri";
 }
 
 function context(req: RequestContext | undefined) {
@@ -103,8 +133,11 @@ async function computeAndSyncSessionWeeklyReports(
   scope: Scope,
   sessionId: string,
   options: {
+    sendReadyNow?: boolean;
     forceSend?: boolean;
+    targetStudentId?: string;
     notifyIncomplete?: boolean;
+    now?: Date;
     reqCtx?: RequestContext;
   } = {},
 ): Promise<{
@@ -112,6 +145,7 @@ async function computeAndSyncSessionWeeklyReports(
   queuedCount: number;
   incompleteCount: number;
 }> {
+  const now = options.now ?? new Date();
   const ctx = context(options.reqCtx);
   const settingsRow = await findNotificationSettings(scope);
   const preferences = preferencesFrom(settingsRow);
@@ -119,7 +153,7 @@ async function computeAndSyncSessionWeeklyReports(
     getNotificationLocale(scope),
     getNotificationTimezone(scope),
   ]);
-  const deliverAt = nextDeliveryAt(preferences, new Date(), timezone);
+  const deliverAt = nextDeliveryAt(preferences, now, timezone);
 
   return withScope(scope, async (tx) => {
     const session = await tx.teachingSession.findFirst({
@@ -128,7 +162,6 @@ async function computeAndSyncSessionWeeklyReports(
     });
     if (!session) throw new AppError("NOT_FOUND");
 
-    // Resolve teacher display name for signature.
     let teacherName = scope.actorDisplayName;
     if (session.teacherId) {
       const teacherUser = await tx.user.findUnique({
@@ -144,7 +177,6 @@ async function computeAndSyncSessionWeeklyReports(
       if (owner?.user?.name) teacherName = owner.user.name;
     }
 
-    // Determine session roster (session attendees + group enrollments + attendance marks).
     const [attendees, enrollments, marks, existingReports] = await Promise.all([
       tx.sessionAttendee.findMany({
         where: { workspaceId: scope.workspaceId, sessionId },
@@ -177,7 +209,6 @@ async function computeAndSyncSessionWeeklyReports(
     const markByStudent = new Map(marks.map((m) => [m.studentId, m.mark as WeeklyReportAttendanceStatus]));
     const reportByStudent = new Map(existingReports.map((r) => [r.studentId, r]));
 
-    // Look up homework and assessments in the 7-day window ending on session date.
     const windowEnd = new Date(session.startsAt.getTime() + 24 * 60 * 60 * 1000);
     const windowStart = new Date(session.startsAt.getTime() - 7 * 24 * 60 * 60 * 1000);
 
@@ -229,6 +260,7 @@ async function computeAndSyncSessionWeeklyReports(
     const items: SessionWeeklyReportItem[] = [];
     let queuedCount = 0;
     let incompleteCount = 0;
+    const fridayAutoSendDue = preferences.weeklyReportAutoSend && isFridayInCairo(now);
 
     for (const student of studentMap.values()) {
       const existing = reportByStudent.get(student.id);
@@ -316,13 +348,15 @@ async function computeAndSyncSessionWeeklyReports(
       let outboxId = existing?.outboxId ?? null;
       let sentAt = existing?.sentAt ?? null;
 
-      const shouldAutoSend =
-        missingFields.length === 0 &&
-        status !== "sent" &&
-        preferences.enabled &&
-        (options.forceSend === true || preferences.weeklyReportAutoSend);
+      const isTargeted = !options.targetStudentId || options.targetStudentId === student.id;
+      const forceThisStudent = Boolean(options.forceSend && isTargeted);
+      const sendReadyThisStudent = Boolean(
+        isTargeted &&
+          missingFields.length === 0 &&
+          (options.sendReadyNow || fridayAutoSendDue),
+      );
 
-      if (shouldAutoSend && attendanceStatus && behaviorSummary) {
+      if (status !== "sent" && preferences.enabled && (forceThisStudent || sendReadyThisStudent)) {
         const guardian = await tx.guardian.findFirst({
           where: {
             workspaceId: scope.workspaceId,
@@ -341,15 +375,20 @@ async function computeAndSyncSessionWeeklyReports(
           });
 
           if (!existingOutbox) {
+            const effectiveHomeworkStatus: WeeklyReportHomeworkStatus | null = homeworkRequired
+              ? homeworkStatus ?? "missing"
+              : null;
+
             const body = formatWeeklyParentReport({
               studentName: student.name,
               weekLabel,
               dateFormatted,
               attendanceStatus,
-              homeworkStatus,
+              homeworkStatus: effectiveHomeworkStatus,
               behaviorSummary,
               examTotalScore,
               examTotalMaxScore,
+              examMissing: examRequired && examMissing,
               examDetails,
               teacherNotes,
               teacherName,
@@ -366,7 +405,7 @@ async function computeAndSyncSessionWeeklyReports(
               body,
               idempotencyKey,
               nextRetryAt: deliverAt,
-              metadata: { sessionId, weekLabel },
+              metadata: { sessionId, weekLabel, forced: forceThisStudent },
             });
 
             await writeAuditEvent(tx, {
@@ -382,19 +421,20 @@ async function computeAndSyncSessionWeeklyReports(
                 guardianId: guardian.id,
                 type: "weekly_parent_report",
                 channel: "whatsapp",
+                forced: forceThisStudent,
               },
               requestId: ctx.requestId,
               ipHash: ctx.ipHash,
             });
 
             outboxId = outbox.id;
-            sentAt = new Date();
+            sentAt = now;
             status = "sent";
             queuedCount += 1;
           } else {
             outboxId = existingOutbox.id;
             status = "sent";
-            sentAt = sentAt ?? new Date();
+            sentAt = sentAt ?? now;
           }
         }
       }
@@ -432,9 +472,12 @@ async function computeAndSyncSessionWeeklyReports(
         status: saved.status,
         attendanceStatus,
         homeworkStatus,
+        homeworkRequired,
         behaviorSummary,
         examTotalScore,
         examTotalMaxScore,
+        examRequired,
+        examMissing,
         examDetails,
         teacherNotes,
         missingFields,
@@ -442,7 +485,6 @@ async function computeAndSyncSessionWeeklyReports(
       });
     }
 
-    // Notify teacher and assistants when any student's weekly report is incomplete.
     if (
       incompleteCount > 0 &&
       options.notifyIncomplete !== false &&
@@ -502,6 +544,64 @@ export async function listSessionWeeklyReports(scope: Scope, sessionId: string) 
   });
 }
 
+/**
+ * Return recent sessions (last 14 days) with their weekly parent report status
+ * summary and student items for the simple WhatsApp Reports page.
+ */
+export async function listWeeklyReportSessionsOverview(
+  scope: Scope,
+): Promise<{ sessions: WeeklyReportSessionOverview[] }> {
+  authorize(scope, "messages", "read");
+  const [locale, timezone] = await Promise.all([
+    getNotificationLocale(scope),
+    getNotificationTimezone(scope),
+  ]);
+
+  const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
+  const recentSessions = await withScope(scope, async (tx) =>
+    tx.teachingSession.findMany({
+      where: {
+        workspaceId: scope.workspaceId,
+        status: { in: ["completed", "started"] },
+        startsAt: { gte: cutoff },
+      },
+      orderBy: { startsAt: "desc" },
+      take: 25,
+      include: { group: { select: { name: true } } },
+    }),
+  );
+
+  const sessions: WeeklyReportSessionOverview[] = [];
+  for (const session of recentSessions) {
+    const sync = await computeAndSyncSessionWeeklyReports(scope, session.id, {
+      notifyIncomplete: false,
+    });
+    const sentCount = sync.items.filter((i) => i.status === "sent").length;
+    const readyCount = sync.items.filter(
+      (i) => i.status !== "sent" && i.missingFields.length === 0,
+    ).length;
+    const incompleteCount = sync.items.filter(
+      (i) => i.status !== "sent" && i.missingFields.length > 0,
+    ).length;
+
+    sessions.push({
+      sessionId: session.id,
+      groupName: session.group?.name ?? (locale === "ar" ? "حصة فردية" : "Session"),
+      startsAt: session.startsAt.toISOString(),
+      dateFormatted: formatReportDate(session.startsAt, timezone),
+      weekLabel: sync.items[0]?.weekLabel ?? isoWeekLabel(session.startsAt, locale),
+      sessionStatus: session.status,
+      totalStudents: sync.items.length,
+      sentCount,
+      readyCount,
+      incompleteCount,
+      items: sync.items,
+    });
+  }
+
+  return { sessions };
+}
+
 export async function updateStudentWeeklyReport(
   scope: Scope,
   input: UpdateWeeklyReportInput,
@@ -510,15 +610,6 @@ export async function updateStudentWeeklyReport(
   authorize(scope, "messages", "write");
 
   await withScope(scope, async (tx) => {
-    const existing = await tx.weeklyParentReport.findUnique({
-      where: {
-        sessionId_studentId: {
-          sessionId: input.sessionId,
-          studentId: input.studentId,
-        },
-      },
-    });
-
     const now = new Date();
     await tx.weeklyParentReport.upsert({
       where: {
@@ -548,12 +639,12 @@ export async function updateStudentWeeklyReport(
         completedAt: now,
       },
     });
-
-    return existing;
   });
 
   return computeAndSyncSessionWeeklyReports(scope, input.sessionId, {
-    forceSend: input.sendNow === true,
+    sendReadyNow: input.sendNow === true,
+    forceSend: input.forceSend === true,
+    targetStudentId: input.studentId,
     notifyIncomplete: false,
     reqCtx,
   });
@@ -562,12 +653,63 @@ export async function updateStudentWeeklyReport(
 export async function sendReadySessionWeeklyReports(
   scope: Scope,
   sessionId: string,
+  options: { forceSend?: boolean; studentId?: string } = {},
   reqCtx?: RequestContext,
 ) {
   authorize(scope, "messages", "write");
   return computeAndSyncSessionWeeklyReports(scope, sessionId, {
-    forceSend: true,
-    notifyIncomplete: true,
+    sendReadyNow: true,
+    forceSend: options.forceSend === true,
+    targetStudentId: options.studentId,
+    notifyIncomplete: false,
     reqCtx,
   });
+}
+
+/**
+ * Worker job: on Fridays in Egypt (`Africa/Cairo`), automatically evaluate and
+ * enqueue ready weekly parent reports for completed sessions from the past 7 days.
+ */
+export async function drainFridayWeeklyReports(
+  now: Date = new Date(),
+): Promise<{ workspaces: number; queued: number }> {
+  if (!isFridayInCairo(now)) {
+    return { workspaces: 0, queued: 0 };
+  }
+
+  const workspaceIds = await listActiveWorkspaceIdsForWorker();
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  let queued = 0;
+
+  for (const workspaceId of workspaceIds) {
+    const scope = createMessagingWorkerScope(workspaceId);
+    try {
+      const settings = await findNotificationSettings(scope);
+      if (!settings?.enabled || !settings.weeklyReportAutoSend) continue;
+
+      const sessions = await withScope(scope, async (tx) =>
+        tx.teachingSession.findMany({
+          where: {
+            workspaceId,
+            status: "completed",
+            startsAt: { gte: weekAgo, lte: now },
+          },
+          select: { id: true },
+        }),
+      );
+
+      for (const session of sessions) {
+        const result = await computeAndSyncSessionWeeklyReports(scope, session.id, {
+          sendReadyNow: true,
+          notifyIncomplete: true,
+          now,
+        });
+        queued += result.queuedCount;
+      }
+    } catch {
+      // Never abort other workspaces if one workspace fails.
+    }
+  }
+
+  return { workspaces: workspaceIds.length, queued };
 }

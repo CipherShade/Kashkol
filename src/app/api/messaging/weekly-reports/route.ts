@@ -8,6 +8,7 @@ import { requireStaffSession } from "@/modules/identity/session";
 import { fieldErrorsFrom } from "@/modules/identity/schemas";
 import {
   listSessionWeeklyReports,
+  listWeeklyReportSessionsOverview,
   SendSessionWeeklyReportsSchema,
   sendReadySessionWeeklyReports,
   UpdateWeeklyReportSchema,
@@ -26,8 +27,9 @@ export async function GET(request: Request) {
   try {
     const { scope } = await requireStaffSession();
     const url = new URL(request.url);
+    const rawSessionId = url.searchParams.get("sessionId") ?? undefined;
     const parsed = WeeklyReportQuerySchema.safeParse({
-      sessionId: url.searchParams.get("sessionId"),
+      sessionId: rawSessionId,
     });
     if (!parsed.success) {
       return NextResponse.json(
@@ -43,7 +45,9 @@ export async function GET(request: Request) {
       );
     }
 
-    const result = await listSessionWeeklyReports(scope, parsed.data.sessionId);
+    const result = parsed.data.sessionId
+      ? await listSessionWeeklyReports(scope, parsed.data.sessionId)
+      : await listWeeklyReportSessionsOverview(scope);
     return NextResponse.json(result, {
       headers: { "x-request-id": requestId, "cache-control": "no-store" },
     });
@@ -137,9 +141,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await sendReadySessionWeeklyReports(scope, parsed.data.sessionId, {
-      requestId,
-    });
+    const result = await sendReadySessionWeeklyReports(
+      scope,
+      parsed.data.sessionId,
+      {
+        forceSend: parsed.data.forceSend,
+        studentId: parsed.data.studentId,
+      },
+      { requestId },
+    );
     return NextResponse.json(result, {
       headers: { "x-request-id": requestId, "cache-control": "no-store" },
     });

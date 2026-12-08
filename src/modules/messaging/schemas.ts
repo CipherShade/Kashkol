@@ -115,20 +115,23 @@ export type GuardianQuery = z.infer<typeof guardianQuerySchema>;
 export type CreateGuardianInput = z.infer<typeof createGuardianSchema>;
 
 export const WeeklyReportQuerySchema = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: z.string().uuid().optional(),
 });
 
 export const UpdateWeeklyReportSchema = z.object({
   sessionId: z.string().uuid(),
   studentId: z.string().uuid(),
   weekLabel: z.string().trim().min(1).max(60).optional(),
-  behaviorSummary: z.string().trim().min(1).max(500).optional(),
+  behaviorSummary: z.string().trim().max(500).nullable().optional(),
   teacherNotes: z.string().trim().max(1000).nullable().optional(),
   sendNow: z.boolean().optional(),
+  forceSend: z.boolean().optional(),
 });
 
 export const SendSessionWeeklyReportsSchema = z.object({
   sessionId: z.string().uuid(),
+  forceSend: z.boolean().optional(),
+  studentId: z.string().uuid().optional(),
 });
 
 export type UpdateWeeklyReportInput = z.infer<typeof UpdateWeeklyReportSchema>;
