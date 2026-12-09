@@ -270,8 +270,8 @@ describe.skipIf(!RUN_BROWSER_SMOKE)("weekly reports browser smoke", () => {
       // preview above already proved the configured-provider path renders,
       // and this smoke must never fire a real campaign.
       const previewText = await bodyText(page);
-      if (previewText.includes("Real provider configured")) {
-        expect(previewText).toContain("Real provider configured");
+      if (previewText.includes("WhatsApp sending is ready")) {
+        expect(previewText).toContain("WhatsApp sending is ready");
       } else {
         await clickButtonWithText(page, "Send test");
         await page

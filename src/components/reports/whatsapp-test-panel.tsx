@@ -16,7 +16,6 @@ type TestResponse = {
   to: string;
   body: string;
   whatsappUrl: string;
-  providerName: string;
   providerConfigured: boolean;
   outcome: "preview" | "provider_not_configured" | "sent_by_provider" | "provider_failed";
   providerMessageId: string | null;
@@ -29,12 +28,6 @@ const HOMEWORK_STATUSES: HomeworkStatus[] = [
   "not_completed",
   "missing",
 ];
-
-function providerLabel(providerName: string): string {
-  if (providerName === "wapilot") return "WAPilot";
-  if (providerName === "whatsapp_cloud") return "WhatsApp Cloud";
-  return providerName;
-}
 
 /**
  * Collapsible teacher self-test for WhatsApp messages, shown at the top of
@@ -185,9 +178,7 @@ export function WhatsappTestPanel() {
       if (action === "send") {
         if (result.outcome === "sent_by_provider") {
           push({
-            title: t("testSentByProvider", {
-              provider: providerLabel(result.providerName),
-            }),
+            title: t("testSentByProvider"),
           });
         } else if (result.outcome === "provider_not_configured") {
           const notice = t("testProviderNotConfigured");
@@ -240,7 +231,7 @@ export function WhatsappTestPanel() {
         <p className="text-xs font-medium">{t("testPreviewTitle")}</p>
         <p className={`text-[11px] ${preview.providerConfigured ? "text-muted" : "text-[var(--warning-fg)]"}`}>
           {preview.providerConfigured
-            ? t("testProviderReady", { provider: providerLabel(preview.providerName) })
+            ? t("testProviderReady")
             : t("testProviderFake")}
         </p>
         <pre

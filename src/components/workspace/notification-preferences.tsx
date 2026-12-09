@@ -13,7 +13,6 @@ type Settings = {
     quietHoursStart: string | null;
     quietHoursEnd: string | null;
   };
-  provider: string;
   providerConfigured: boolean;
 };
 
@@ -128,7 +127,6 @@ export function NotificationPreferencesForm({
       {!canWrite ? <Alert tone="warning" icon="lock">{t("readOnly")}</Alert> : null}
       <p className="app-muted">
         {t("providerStatus", {
-          provider: settings.provider,
           status: settings.providerConfigured ? t("configured") : t("notConfigured"),
         })}
       </p>
