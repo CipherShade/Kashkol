@@ -8,4 +8,6 @@ export const messagingAuditActions = {
   weeklyReportOptionsUpdated: "messaging.weekly_report_options_updated",
   weeklyReportStudentUpdated: "messaging.weekly_report_student_updated",
   settingsUpdated: "integrations.settings_updated",
+  testMessageSent: "messaging.test_message.sent",
+  testMessageFailed: "messaging.test_message.failed",
 } as const;

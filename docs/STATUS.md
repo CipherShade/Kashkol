@@ -72,6 +72,33 @@ invented. Exact bank-specific reference normalization, legal/tax invoice numberi
 retention, and external-accountant involvement were not specified and remain explicitly
 undecided details. No check is weakened.
 
+### 1.1a WhatsApp test messages on the WhatsApp Reports page — 2026-12-09
+
+- **Surface:** a collapsed "Test WhatsApp messages" button at the top of `/app/reports/whatsapp`
+  expands to two sections — an attendance-message test (choose present / absent / late / excused)
+  and a weekly-parent-report test (attendance, optional homework status, optional behavior line,
+  optional exam score/max) — each taking a phone number with country code (existing server-side
+  E.164 normalisation, Egyptian and international).
+- **Truthfulness (`NF-2`):** bodies are rendered server-side by the same `renderTemplate` /
+  `formatWeeklyParentReport` functions as the real flows, always with synthetic sample names and a
+  leading test marker, so a test can never be mistaken for a real parent message. `POST
+  /api/messaging/test-message` (`messages:write`, tenant-scoped, registered) either previews the
+  exact body plus its `wa.me` deep link, or sends through the same adapter selection as the real
+  outbox pipeline. When only the fake adapter is active, send is refused honestly
+  (`provider_not_configured`): nothing is delivered and no "sent" state is recorded; the teacher
+  can still open the message in their own WhatsApp. Real provider attempts are audited
+  (`messaging.test_message.sent|failed`) without the phone number or body. No schema change: the
+  outbox still requires a real student/guardian, so test messages are not outbox rows.
+- **Verification:** `tests/unit/messaging-test-message.test.ts` covers both templates, section
+  on/off rendering, schema bounds, the `wa.me` URL and the fake-provider gate; the full gate
+  (lint incl. regenerated route matrices, typecheck, unit/UI tests, integration tests, build)
+  passes; the opt-in weekly-reports browser smoke also exercises the panel against a local dev
+  server (preview rendering, `wa.me` link, and the honest not-delivered outcome). Note: the local
+  verification environment had WAPilot configured, so early smoke runs submitted test campaigns to
+  the fictional example number `+201001234567`; the smoke now skips its send step whenever a real
+  provider is configured, so it cannot fire a real campaign. No real student or guardian number
+  was ever used.
+
 ### 1.2 Billing audit remediation on 2026-11-28 — `ADR-0048`
 
 An independent read-only audit of the uncommitted billing implementation confirmed F1–F21. The

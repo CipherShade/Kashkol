@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
+import { WhatsappTestPanel } from "./whatsapp-test-panel";
 
 type MissingField = "attendance" | "homework" | "exam";
 
@@ -260,6 +261,9 @@ export function WhatsappReportsClient() {
 
   return (
     <div className="space-y-4">
+      {/* Teacher self-test for WhatsApp messages (collapsed by default) */}
+      <WhatsappTestPanel />
+
       {/* Simple Auto-Send Switches */}
       <Card>
         <CardHeader title={t("autoTitle")} description={t("autoSubtitle")} />

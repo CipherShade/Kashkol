@@ -154,6 +154,79 @@ export const SendSessionWeeklyReportsSchema = z.object({
 
 export type UpdateWeeklyReportInput = z.infer<typeof UpdateWeeklyReportSchema>;
 
+/**
+ * Teacher-triggered WhatsApp *test* messages (WhatsApp Reports page).
+ *
+ * The body is built with the same templates as real attendance / weekly
+ * parent messages, but always with clearly synthetic sample names and a test
+ * marker. The phone number is typed by the teacher (with country code) and
+ * normalised server-side; it is never persisted in audit diffs or logs.
+ */
+export const TestWhatsAppAttendanceMarkSchema = z.enum(["present", "absent", "late", "excused"]);
+
+export const TestWhatsAppHomeworkStatusSchema = z.enum([
+  "submitted",
+  "partial",
+  "not_completed",
+  "missing",
+]);
+
+const testWhatsAppBase = {
+  action: z.enum(["preview", "send"]),
+  phone: z.string().trim().min(1).max(30),
+  locale: z.enum(["ar", "en"]).optional(),
+};
+
+export const TestWhatsAppMessageSchema = z.discriminatedUnion("kind", [
+  z.object({
+    ...testWhatsAppBase,
+    kind: z.literal("attendance"),
+    mark: TestWhatsAppAttendanceMarkSchema.default("present"),
+  }),
+  z
+    .object({
+      ...testWhatsAppBase,
+      kind: z.literal("weekly_report"),
+      attendanceStatus: TestWhatsAppAttendanceMarkSchema.default("present"),
+      includeHomework: z.boolean().default(true),
+      homeworkStatus: TestWhatsAppHomeworkStatusSchema.default("submitted"),
+      includeBehavior: z.boolean().default(true),
+      includeExam: z.boolean().default(true),
+      examScore: z.number().finite().min(0).max(10000).optional(),
+      examMaxScore: z.number().finite().min(0).max(10000).optional(),
+    })
+    .superRefine((value, ctx) => {
+      if (!value.includeExam) return;
+      if (value.examScore === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["examScore"],
+          message: "testExamScoreRequired",
+        });
+      }
+      if (value.examMaxScore === undefined || value.examMaxScore <= 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["examMaxScore"],
+          message: "testExamMaxScoreInvalid",
+        });
+      }
+      if (
+        value.examScore !== undefined &&
+        value.examMaxScore !== undefined &&
+        value.examScore > value.examMaxScore
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["examScore"],
+          message: "testExamScoreExceedsMax",
+        });
+      }
+    }),
+]);
+
+export type TestWhatsAppMessageInput = z.infer<typeof TestWhatsAppMessageSchema>;
+
 export function fieldErrorsFrom(error: z.ZodError): Record<string, string[]> {
   const fields: Record<string, string[]> = {};
   for (const issue of error.issues) {

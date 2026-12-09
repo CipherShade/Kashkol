@@ -13,7 +13,7 @@ const RLS_TABLES = ["workspace","workspace_settings","workspace_member","workspa
 
 describe("generated tenancy matrix (registry coverage)", () => {
   it("covers every registered route", () => {
-    expect(ROUTES).toHaveLength(148);
+    expect(ROUTES).toHaveLength(149);
   });
 
   it("declares the required tenant metadata on every route", () => {
@@ -827,6 +827,15 @@ describe("generated tenancy matrix (registry coverage)", () => {
   describe("/api/messaging/weekly-reports", () => {
     it("is registered with its declared tenant metadata", () => {
       const route = ROUTES.find((entry) => entry.path === "/api/messaging/weekly-reports");
+      expect(route).toBeDefined();
+      expect(route?.access).toBe("workspace");
+      expect(route?.tenantScoped).toBe(true);
+      expect(route?.tenantResource).toBe("message");
+    });
+  });
+  describe("/api/messaging/test-message", () => {
+    it("is registered with its declared tenant metadata", () => {
+      const route = ROUTES.find((entry) => entry.path === "/api/messaging/test-message");
       expect(route).toBeDefined();
       expect(route?.access).toBe("workspace");
       expect(route?.tenantScoped).toBe(true);

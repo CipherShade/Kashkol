@@ -196,10 +196,132 @@ describe.skipIf(!RUN_BROWSER_SMOKE)("weekly reports browser smoke", () => {
         { timeout: 60_000 },
         GROUP_NAME,
       );
-      expect(await clickButtonWithText(page, GROUP_NAME)).toBe(true);
-      await page.waitForSelector(
-        'input[placeholder="e.g. Committed and engaged during class"]',
-        { timeout: 60_000 },
+      // WhatsApp test panel: open it, preview the attendance test for a
+      // typed number, and verify the exact body + wa.me link render.
+      // Retry the toggle click: like the session tile below, the first click
+      // can land before React hydration attaches handlers.
+      let testPanelOpened = false;
+      for (let attempt = 0; attempt < 10 && !testPanelOpened; attempt++) {
+        await clickButtonWithText(page, "Test WhatsApp messages");
+        try {
+          await page.waitForSelector("#test-attendance-phone", { timeout: 3_000 });
+          testPanelOpened = true;
+        } catch {
+          // Not open yet; click again.
+        }
+      }
+      expect(testPanelOpened).toBe(true);
+      await page.type("#test-attendance-phone", "+201001234567");
+      await page.select("#test-attendance-mark", "absent");
+      let attendancePreviewShown = false;
+      for (let attempt = 0; attempt < 10 && !attendancePreviewShown; attempt++) {
+        await clickButtonWithText(page, "Preview");
+        try {
+          await page.waitForFunction(
+            () =>
+              document.body?.innerText.includes(
+                "Test Student was marked absent",
+              ) &&
+              document.body?.innerText.includes("Test message from Kashkol"),
+            { timeout: 3_000 },
+          );
+          attendancePreviewShown = true;
+        } catch {
+          // Preview not shown yet; click again.
+        }
+      }
+      expect(attendancePreviewShown).toBe(true);
+      const whatsappHref = await page.evaluate(() => {
+        const anchor = Array.from(document.querySelectorAll("a")).find((a) =>
+          (a.getAttribute("href") ?? "").includes("wa.me/201001234567?text="),
+        );
+        return anchor?.getAttribute("href") ?? null;
+      });
+      expect(whatsappHref).toContain("wa.me/201001234567?text=");
+
+      // Weekly report test preview (second Preview button on the page).
+      await page.type("#test-weekly-phone", "+201001234567");
+      let weeklyPreviewShown = false;
+      for (let attempt = 0; attempt < 10 && !weeklyPreviewShown; attempt++) {
+        await page.evaluate(() => {
+          const buttons = Array.from(document.querySelectorAll("button")).filter((b) =>
+            (b.textContent ?? "").trim().includes("Preview"),
+          );
+          buttons[1]?.click();
+        });
+        try {
+          await page.waitForFunction(
+            () =>
+              document.body?.innerText.includes(
+                "تقرير المتابعة الأسبوعي لبطلنا: Test Student",
+              ) && document.body?.innerText.includes("18 / 20"),
+            { timeout: 3_000 },
+          );
+          weeklyPreviewShown = true;
+        } catch {
+          // Preview not shown yet; click again.
+        }
+      }
+      expect(weeklyPreviewShown).toBe(true);
+
+      // Send test: with no real provider configured the panel must say
+      // nothing was delivered (fake mode). When a real provider IS
+      // configured in this environment, do not actually send — the
+      // preview above already proved the configured-provider path renders,
+      // and this smoke must never fire a real campaign.
+      const previewText = await bodyText(page);
+      if (previewText.includes("Real provider configured")) {
+        expect(previewText).toContain("Real provider configured");
+      } else {
+        await clickButtonWithText(page, "Send test");
+        await page
+          .waitForFunction(
+            () => document.body?.innerText.includes("did not deliver this message"),
+            { timeout: 60_000 },
+          )
+          .catch(() => undefined);
+        expect(await bodyText(page)).toContain("did not deliver this message");
+      }
+
+      // Open the session tile deterministically: click only while the tile
+      // is still in its closed ("View details") state and the behavior
+      // input is absent — a blind click would toggle an open tile shut,
+      // and a click during a re-render can be lost. Poll the DOM state
+      // instead of racing a selector timeout.
+      const BEHAVIOR_SELECTOR =
+        'input[placeholder="e.g. Committed and engaged during class"]';
+      let detailOpened = false;
+      for (let attempt = 0; attempt < 20 && !detailOpened; attempt++) {
+        detailOpened = await page.evaluate(
+          (name) => {
+            if (document.querySelector('input[placeholder="e.g. Committed and engaged during class"]')) {
+              return true;
+            }
+            const tile = Array.from(document.querySelectorAll("button")).find((b) => {
+              const text = b.textContent ?? "";
+              return text.includes(name) && text.includes("View details");
+            });
+            tile?.click();
+            return false;
+          },
+          GROUP_NAME,
+        );
+        if (!detailOpened) {
+          await new Promise((resolve) => setTimeout(resolve, 1_000));
+        }
+      }
+      if (detailOpened) {
+        await page.waitForSelector(BEHAVIOR_SELECTOR, { timeout: 60_000 });
+      }
+      expect(detailOpened).toBe(true);
+      // The input can mount a beat before its sibling labels paint on a
+      // slow dev server; wait for the actual text before asserting it.
+      await page.waitForFunction(
+        (name) =>
+          document.body?.innerText.includes(name) &&
+          document.body?.innerText.includes("This session's report includes"),
+        { timeout: 30_000 },
+        STUDENT_NAME,
       );
       const detailText = await bodyText(page);
       expect(detailText).toContain(STUDENT_NAME);

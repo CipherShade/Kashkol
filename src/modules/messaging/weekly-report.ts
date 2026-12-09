@@ -152,7 +152,7 @@ function preferencesFrom(
   };
 }
 
-function isoWeekLabel(date: Date, locale: "ar" | "en"): string {
+export function isoWeekLabel(date: Date, locale: "ar" | "en"): string {
   const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const dayNum = utc.getUTCDay() || 7;
   utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
@@ -161,7 +161,7 @@ function isoWeekLabel(date: Date, locale: "ar" | "en"): string {
   return locale === "ar" ? `الأسبوع ${weekNo}` : `Week ${weekNo}`;
 }
 
-function formatReportDate(date: Date, timezone: string): string {
+export function formatReportDate(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: timezone,
     day: "numeric",

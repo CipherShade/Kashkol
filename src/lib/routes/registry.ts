@@ -939,6 +939,17 @@ export const ROUTES: RouteEntry[] = [
     description: "List, complete, and send session weekly parent WhatsApp reports.",
   },
   {
+    path: "/api/messaging/test-message",
+    methods: ["POST"],
+    access: "workspace",
+    tenantScoped: true,
+    actorKinds: ["owner", "assistant"],
+    permission: { "POST": "messages:write" },
+    tenantResource: "message",
+    description:
+      "Teacher self-test: preview or provider-send an attendance / weekly-report WhatsApp test message to a typed number. Never claims delivery when only the fake provider is active.",
+  },
+  {
     path: "/api/messaging/webhook",
     methods: ["GET", "POST"],
     access: "public",

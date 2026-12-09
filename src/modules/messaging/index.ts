@@ -6,3 +6,4 @@ export * from "./audit";
 export * from "./adapters";
 export * from "./weekly-report";
 export * from "./weekly-report-template";
+export * from "./test-message";

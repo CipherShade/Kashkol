@@ -33,7 +33,7 @@ function parsePermission(permission: string): [Resource, "read" | "write"] {
 
 describe("generated permission matrix", () => {
   it("covers every registered route", () => {
-    expect(ROUTES).toHaveLength(148);
+    expect(ROUTES).toHaveLength(149);
   });
 
   it("uses only known permission resources", () => {
@@ -1752,6 +1752,21 @@ describe("generated permission matrix", () => {
     it("allows the owner messages:write (PATCH)", () => {
       expect(() => authorize(scope("owner"), ...parsePermission("messages:write"))).not.toThrow();
     });
+    it("denies an assistant without messages:write (POST)", () => {
+      expect(() => authorize(scope("assistant"), ...parsePermission("messages:write"))).toThrow();
+    });
+    it("allows an assistant granted messages:write (POST)", () => {
+      const allowed = isAllowed(
+        scope("assistant", ["messages:write" as Permission]),
+        ...parsePermission("messages:write"),
+      );
+      expect(allowed).toBe(!ASSISTANT_ALWAYS_DENIED.has("messages:write"));
+    });
+    it("allows the owner messages:write (POST)", () => {
+      expect(() => authorize(scope("owner"), ...parsePermission("messages:write"))).not.toThrow();
+    });
+  });
+  describe("/api/messaging/test-message", () => {
     it("denies an assistant without messages:write (POST)", () => {
       expect(() => authorize(scope("assistant"), ...parsePermission("messages:write"))).toThrow();
     });
