@@ -1203,6 +1203,11 @@ export default function FormEditorPage({
                   <span>{t("editor.showProgressBar")}</span>
                 </label>
               </div>
+              {formState.isPublic && formState.submissionMode !== "anonymous" && (
+                <p className="text-sm text-amber-700 dark:text-amber-300">
+                  {t("editor.publicRequiresAnonymous")}
+                </p>
+              )}
             </Card>
 
             <div className="space-y-4">

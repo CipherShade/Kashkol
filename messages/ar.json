@@ -2894,7 +2894,8 @@
         "minLabel": "تسمية الحد الأدنى",
         "maxLabel": "تسمية الحد الأقصى"
       },
-      "unsavedChanges": "تغييرات غير محفوظة"
+      "unsavedChanges": "تغييرات غير محفوظة",
+      "publicRequiresAnonymous": "يقبل رابط المشاركة العام الردود المجهولة فقط. بدّل وضع الإرسال إلى «مجهول» حتى يعمل الرابط المنسوخ."
     },
     "new": {
       "title": "إنشاء نموذج",
@@ -2941,6 +2942,33 @@
       "latest": "الأحدث",
       "topValues": "القيم الأكثر تكراراً",
       "totalFiles": "تم رفع {count} ملف"
+    },
+    "linkUnavailableHint": "رابط المشاركة غير متاح حتى يُضبط النموذج على الوضع «مجهول» وقبول الردود من المحرّر.",
+    "public": {
+      "pageTitle": "نموذج",
+      "loading": "جارٍ تحميل النموذج…",
+      "notAvailableTitle": "هذا النموذج غير متاح",
+      "notAvailableBody": "قد لا يكون النموذج منشورًا، أو توقّف عن قبول الردود، أو أن الرابط غير صحيح.",
+      "loadErrorTitle": "تعذّر تحميل النموذج",
+      "loadErrorBody": "تحقق من الاتصال ثم حاول مرة أخرى.",
+      "retryAction": "إعادة المحاولة",
+      "identifiedNoticeTitle": "هذا النموذج يتطلب ردًّا مُعرَّفًا",
+      "identifiedNoticeBody": "هذا النموذج مُعدّ للردود المُعرّفة، لذلك لا يمكن الرد عليه عبر الرابط العام. تواصل مع المعلّم لمعرفة الطريقة الصحيحة للرد.",
+      "required": "هذا السؤال مطلوب.",
+      "selectAnswer": "اختر إجابة",
+      "fileUploadHint": "رفع ملف (حتى {count} ملفات، وبحد أقصى {size} ميجابايت)",
+      "uploadingFile": "جارٍ رفع الملف…",
+      "removeFile": "إزالة {name}",
+      "uploadFailed": "تعذّر رفع الملف. حاول مرة أخرى.",
+      "rateOption": "قيّم {value}",
+      "progress": "تمت الإجابة عن {answered} من {total}",
+      "noQuestions": "لا توجد أسئلة للرد عليها حاليًا.",
+      "submitAction": "إرسال الرد",
+      "submitting": "جارٍ الإرسال…",
+      "submitFailed": "تعذّر إرسال ردّك. راجع إجاباتك ثم حاول مرة أخرى.",
+      "submittedTitle": "تم إرسال الرد",
+      "submittedBody": "تم تسجيل ردّك. شكرًا لك.",
+      "submittedAtLabel": "تم الإرسال في: {time}"
     }
   },
   "students": {

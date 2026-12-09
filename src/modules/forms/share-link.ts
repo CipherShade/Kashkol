@@ -8,9 +8,26 @@ export function buildPublicFormUrl(origin: string, locale: string, formId: strin
 }
 
 /**
- * Returns true when a form is published and marked public, meaning its public
- * link is active and ready to be shared.
+ * Returns true when a form's public link is actually usable by a respondent:
+ * published, public, accepting responses, and anonymous.
+ *
+ * Every condition mirrors a server guard on the public routes, so the copy
+ * button is never offered for a link that would answer 404 (draft, private,
+ * paused, or archived) or whose submission the public path must reject
+ * (identified forms have no verified public identity — see the public-form
+ * identity binding in `service.ts`). Fields are optional so older payloads
+ * that predate a condition keep their previous behaviour.
  */
-export function canSharePublicForm(form: { status: string; isPublic: boolean }): boolean {
-  return form.status === "published" && form.isPublic;
+export function canSharePublicForm(form: {
+  status: string;
+  isPublic: boolean;
+  acceptingResponses?: boolean;
+  submissionMode?: string;
+}): boolean {
+  return (
+    form.status === "published" &&
+    form.isPublic &&
+    form.acceptingResponses !== false &&
+    form.submissionMode !== "identified"
+  );
 }

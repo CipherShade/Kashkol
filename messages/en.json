@@ -2894,7 +2894,8 @@
         "minLabel": "Minimum label",
         "maxLabel": "Maximum label"
       },
-      "unsavedChanges": "Unsaved changes"
+      "unsavedChanges": "Unsaved changes",
+      "publicRequiresAnonymous": "The public share link only accepts anonymous responses. Switch the submission mode to Anonymous so the copied link works."
     },
     "new": {
       "title": "Create a form",
@@ -2941,6 +2942,33 @@
       "latest": "Latest",
       "topValues": "Most frequent values",
       "totalFiles": "{count} files uploaded"
+    },
+    "linkUnavailableHint": "The share link is unavailable until the form is set to Anonymous mode and accepting responses in the editor.",
+    "public": {
+      "pageTitle": "Form",
+      "loading": "Loading the form…",
+      "notAvailableTitle": "This form is not available",
+      "notAvailableBody": "The form may not be published, may have stopped accepting responses, or the link may be incorrect.",
+      "loadErrorTitle": "Could not load the form",
+      "loadErrorBody": "Check your connection and try again.",
+      "retryAction": "Retry",
+      "identifiedNoticeTitle": "This form requires identified responses",
+      "identifiedNoticeBody": "This form is set to identified responses, so it cannot be answered through the public link. Contact the teacher for the correct way to respond.",
+      "required": "This question is required.",
+      "selectAnswer": "Choose an answer",
+      "fileUploadHint": "File upload (up to {count} files, {size} MB max)",
+      "uploadingFile": "Uploading the file…",
+      "removeFile": "Remove {name}",
+      "uploadFailed": "The file could not be uploaded. Try again.",
+      "rateOption": "Rate {value}",
+      "progress": "{answered} of {total} answered",
+      "noQuestions": "There are no questions to answer right now.",
+      "submitAction": "Submit response",
+      "submitting": "Submitting…",
+      "submitFailed": "Your response could not be sent. Check your answers and try again.",
+      "submittedTitle": "Response submitted",
+      "submittedBody": "Your response was recorded. Thank you.",
+      "submittedAtLabel": "Submitted at: {time}"
     }
   },
   "students": {

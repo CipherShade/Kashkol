@@ -19,6 +19,7 @@ interface FormListItem {
   id: string;
   title: string;
   status: "draft" | "published" | "archived";
+  submissionMode: "identified" | "anonymous";
   isPublic: boolean;
   publicSlug: string | null;
   acceptingResponses: boolean;
@@ -232,6 +233,9 @@ export default function FormsDashboardPage() {
                     </Button>
                   )}
                 </div>
+                {form.status === "published" && form.isPublic && !canSharePublicForm(form) && (
+                  <p className="text-xs text-muted-foreground">{t("linkUnavailableHint")}</p>
+                )}
               </Card>
             ))}
           </div>
