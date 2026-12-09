@@ -86,6 +86,9 @@ export type StartSessionInput = z.infer<typeof startSessionSchema>;
 
 export const completeSessionSchema = z.object({
   id: z.string().uuid({ message: "invalidSessionId" }),
+  // Same session-level weekly-report choices as attendance close.
+  weeklyReportHasHomework: z.boolean().optional(),
+  weeklyReportHasExam: z.boolean().optional(),
 });
 
 export type CompleteSessionInput = z.infer<typeof completeSessionSchema>;

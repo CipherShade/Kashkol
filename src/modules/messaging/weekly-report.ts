@@ -28,7 +28,49 @@ import {
 import type { UpdateWeeklyReportInput } from "./schemas";
 import type { RequestContext } from "./service";
 
-export type WeeklyReportMissingField = "attendance" | "homework" | "behavior" | "exam";
+/**
+ * Fields that can block a (non-forced) weekly report send. Behavior &
+ * participation is intentionally absent: it is optional, a teacher may add it
+ * per student in the report screens, and a report without it still sends.
+ */
+export type WeeklyReportMissingField = "attendance" | "homework" | "exam";
+
+export interface SessionReportRequirements {
+  homeworkRequired: boolean;
+  examRequired: boolean;
+}
+
+/**
+ * Decide whether the homework / exam sections apply to a session's report.
+ * The teacher's explicit per-session choice (set when attendance is closed)
+ * wins; sessions closed before that choice existed (`null`) fall back to the
+ * previous date-window heuristic over homework due dates and assessments.
+ */
+export function resolveSessionReportRequirements(input: {
+  sessionHasHomework: boolean | null | undefined;
+  sessionHasExam: boolean | null | undefined;
+  heuristicHasHomework: boolean;
+  heuristicHasExam: boolean;
+}): SessionReportRequirements {
+  return {
+    homeworkRequired: input.sessionHasHomework ?? input.heuristicHasHomework,
+    examRequired: input.sessionHasExam ?? input.heuristicHasExam,
+  };
+}
+
+export function computeWeeklyReportMissingFields(input: {
+  attendanceStatus: WeeklyReportAttendanceStatus | null;
+  homeworkRequired: boolean;
+  homeworkStatus: WeeklyReportHomeworkStatus | null;
+  examRequired: boolean;
+  examMissing: boolean;
+}): WeeklyReportMissingField[] {
+  const missingFields: WeeklyReportMissingField[] = [];
+  if (!input.attendanceStatus) missingFields.push("attendance");
+  if (input.homeworkRequired && !input.homeworkStatus) missingFields.push("homework");
+  if (input.examRequired && input.examMissing) missingFields.push("exam");
+  return missingFields;
+}
 
 export interface SessionWeeklyReportItem {
   reportId: string;
@@ -62,6 +104,9 @@ export interface WeeklyReportSessionOverview {
   sentCount: number;
   readyCount: number;
   incompleteCount: number;
+  /** Teacher's explicit per-session choices; null = not decided (heuristic fallback). */
+  weeklyReportHasHomework: boolean | null;
+  weeklyReportHasExam: boolean | null;
   items: SessionWeeklyReportItem[];
 }
 
@@ -144,6 +189,10 @@ async function computeAndSyncSessionWeeklyReports(
   items: SessionWeeklyReportItem[];
   queuedCount: number;
   incompleteCount: number;
+  weeklyReportHasHomework: boolean | null;
+  weeklyReportHasExam: boolean | null;
+  homeworkRequired: boolean;
+  examRequired: boolean;
 }> {
   const now = options.now ?? new Date();
   const ctx = context(options.reqCtx);
@@ -254,6 +303,16 @@ async function computeAndSyncSessionWeeklyReports(
     );
     const activeHomework = groupHomeworks[0] ?? null;
 
+    // The teacher's explicit choice for this session (made when attendance
+    // was closed, editable from the WhatsApp Reports section) overrides the
+    // date-window heuristic below for sessions closed before that choice.
+    const sessionReportRequirements = resolveSessionReportRequirements({
+      sessionHasHomework: session.weeklyReportHasHomework,
+      sessionHasExam: session.weeklyReportHasExam,
+      heuristicHasHomework: sessionCompletionMarks.length > 0 || activeHomework !== null,
+      heuristicHasExam: groupAssessments.length > 0,
+    });
+
     const defaultWeekLabel = isoWeekLabel(session.startsAt, locale);
     const dateFormatted = formatReportDate(session.startsAt, timezone);
 
@@ -268,7 +327,7 @@ async function computeAndSyncSessionWeeklyReports(
 
       let homeworkStatus: WeeklyReportHomeworkStatus | null =
         sessionHwMarkByStudent.get(student.id) ?? null;
-      const homeworkRequired = sessionCompletionMarks.length > 0 || activeHomework !== null;
+      const homeworkRequired = sessionReportRequirements.homeworkRequired;
       if (!homeworkStatus && activeHomework) {
         const mark = activeHomework.completionMarks.find((m) => m.studentId === student.id);
         if (mark) {
@@ -282,8 +341,10 @@ async function computeAndSyncSessionWeeklyReports(
       }
       if (!homeworkRequired) homeworkStatus = null;
 
-      const examRequired = groupAssessments.length > 0;
-      let examMissing = false;
+      const examRequired = sessionReportRequirements.examRequired;
+      // Explicit "this session had an exam" with no assessment recorded yet
+      // still counts as missing until a score exists for the student.
+      let examMissing = examRequired && groupAssessments.length === 0;
       let examTotalScore: number | null = null;
       let examTotalMaxScore: number | null = null;
       const examDetails: WeeklyReportExamItem[] = [];
@@ -334,11 +395,14 @@ async function computeAndSyncSessionWeeklyReports(
       const teacherNotes = existing?.teacherNotes ?? null;
       const weekLabel = existing?.weekLabel ?? defaultWeekLabel;
 
-      const missingFields: WeeklyReportMissingField[] = [];
-      if (!attendanceStatus) missingFields.push("attendance");
-      if (homeworkRequired && !homeworkStatus) missingFields.push("homework");
-      if (!behaviorSummary || behaviorSummary.trim().length === 0) missingFields.push("behavior");
-      if (examRequired && examMissing) missingFields.push("exam");
+      // Behavior is optional and never blocks a send.
+      const missingFields = computeWeeklyReportMissingFields({
+        attendanceStatus,
+        homeworkRequired,
+        homeworkStatus,
+        examRequired,
+        examMissing,
+      });
 
       if (missingFields.length > 0) {
         incompleteCount += 1;
@@ -522,7 +586,15 @@ async function computeAndSyncSessionWeeklyReports(
       }
     }
 
-    return { items, queuedCount, incompleteCount };
+    return {
+      items,
+      queuedCount,
+      incompleteCount,
+      weeklyReportHasHomework: session.weeklyReportHasHomework ?? null,
+      weeklyReportHasExam: session.weeklyReportHasExam ?? null,
+      homeworkRequired: sessionReportRequirements.homeworkRequired,
+      examRequired: sessionReportRequirements.examRequired,
+    };
   });
 }
 
@@ -595,11 +667,86 @@ export async function listWeeklyReportSessionsOverview(
       sentCount,
       readyCount,
       incompleteCount,
+      weeklyReportHasHomework: session.weeklyReportHasHomework ?? null,
+      weeklyReportHasExam: session.weeklyReportHasExam ?? null,
       items: sync.items,
     });
   }
 
   return { sessions };
+}
+
+export type UpdateSessionWeeklyReportOptionsInput = {
+  sessionId: string;
+  weeklyReportHasHomework?: boolean;
+  weeklyReportHasExam?: boolean;
+};
+
+/**
+ * Set (or correct) the teacher's session-level choices — whether this
+ * session had homework / an exam — after the session was closed. Reports
+ * already queued keep the body they were queued with; the choice applies to
+ * every report for the session that has not been sent yet.
+ */
+export async function updateSessionWeeklyReportOptions(
+  scope: Scope,
+  input: UpdateSessionWeeklyReportOptionsInput,
+  reqCtx?: RequestContext,
+) {
+  authorize(scope, "messages", "write");
+  const ctx = context(reqCtx);
+
+  await withScope(scope, async (tx) => {
+    const session = await tx.teachingSession.findFirst({
+      where: { id: input.sessionId, workspaceId: scope.workspaceId },
+      select: {
+        id: true,
+        weeklyReportHasHomework: true,
+        weeklyReportHasExam: true,
+      },
+    });
+    if (!session) throw new AppError("NOT_FOUND");
+
+    const updated = await tx.teachingSession.update({
+      where: { id: input.sessionId, workspaceId: scope.workspaceId },
+      data: {
+        ...(input.weeklyReportHasHomework !== undefined
+          ? { weeklyReportHasHomework: input.weeklyReportHasHomework }
+          : {}),
+        ...(input.weeklyReportHasExam !== undefined
+          ? { weeklyReportHasExam: input.weeklyReportHasExam }
+          : {}),
+      },
+    });
+
+    await writeAuditEvent(tx, {
+      workspaceId: scope.workspaceId,
+      actorUserId: scope.actorUserId,
+      actorDisplayName: scope.actorDisplayName,
+      actorType: "user",
+      entityType: "teaching_session",
+      entityId: input.sessionId,
+      action: messagingAuditActions.weeklyReportOptionsUpdated,
+      diff: {
+        sessionId: input.sessionId,
+        weeklyReportHasHomework: {
+          from: session.weeklyReportHasHomework,
+          to: updated.weeklyReportHasHomework,
+        },
+        weeklyReportHasExam: {
+          from: session.weeklyReportHasExam,
+          to: updated.weeklyReportHasExam,
+        },
+      },
+      requestId: ctx.requestId,
+      ipHash: ctx.ipHash,
+    });
+  });
+
+  return computeAndSyncSessionWeeklyReports(scope, input.sessionId, {
+    notifyIncomplete: false,
+    reqCtx,
+  });
 }
 
 export async function updateStudentWeeklyReport(
@@ -608,6 +755,9 @@ export async function updateStudentWeeklyReport(
   reqCtx?: RequestContext,
 ) {
   authorize(scope, "messages", "write");
+  if (!input.studentId) throw new AppError("VALIDATION_FAILED");
+  const studentId = input.studentId;
+  const ctx = context(reqCtx);
 
   await withScope(scope, async (tx) => {
     const now = new Date();
@@ -615,14 +765,14 @@ export async function updateStudentWeeklyReport(
       where: {
         sessionId_studentId: {
           sessionId: input.sessionId,
-          studentId: input.studentId,
+          studentId,
         },
       },
       create: {
         id: crypto.randomUUID(),
         workspaceId: scope.workspaceId,
         sessionId: input.sessionId,
-        studentId: input.studentId,
+        studentId,
         weekLabel: input.weekLabel ?? null,
         behaviorSummary: input.behaviorSummary ?? null,
         teacherNotes: input.teacherNotes ?? null,
@@ -639,12 +789,33 @@ export async function updateStudentWeeklyReport(
         completedAt: now,
       },
     });
+
+    // Behavior text and notes are about a minor: audit only that they were
+    // set/edited (and whether behavior is present), never their content.
+    await writeAuditEvent(tx, {
+      workspaceId: scope.workspaceId,
+      actorUserId: scope.actorUserId,
+      actorDisplayName: scope.actorDisplayName,
+      actorType: "user",
+      entityType: "weekly_parent_report",
+      entityId: input.sessionId,
+      action: messagingAuditActions.weeklyReportStudentUpdated,
+      diff: {
+        sessionId: input.sessionId,
+        studentId,
+        behaviorSummaryProvided: input.behaviorSummary !== undefined,
+        hasBehaviorSummary: Boolean(input.behaviorSummary?.trim()),
+        teacherNotesProvided: input.teacherNotes !== undefined,
+      },
+      requestId: ctx.requestId,
+      ipHash: ctx.ipHash,
+    });
   });
 
   return computeAndSyncSessionWeeklyReports(scope, input.sessionId, {
     sendReadyNow: input.sendNow === true,
     forceSend: input.forceSend === true,
-    targetStudentId: input.studentId,
+    targetStudentId: studentId,
     notifyIncomplete: false,
     reqCtx,
   });

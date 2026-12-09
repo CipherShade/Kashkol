@@ -12,6 +12,7 @@ import {
   SendSessionWeeklyReportsSchema,
   sendReadySessionWeeklyReports,
   UpdateWeeklyReportSchema,
+  updateSessionWeeklyReportOptions,
   updateStudentWeeklyReport,
   WeeklyReportQuerySchema,
 } from "@/modules/messaging";
@@ -94,7 +95,18 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const result = await updateStudentWeeklyReport(scope, parsed.data, { requestId });
+    // No studentId => session-level report options (has homework / has exam).
+    const result = parsed.data.studentId
+      ? await updateStudentWeeklyReport(scope, parsed.data, { requestId })
+      : await updateSessionWeeklyReportOptions(
+          scope,
+          {
+            sessionId: parsed.data.sessionId,
+            weeklyReportHasHomework: parsed.data.weeklyReportHasHomework,
+            weeklyReportHasExam: parsed.data.weeklyReportHasExam,
+          },
+          { requestId },
+        );
     return NextResponse.json(result, {
       headers: { "x-request-id": requestId, "cache-control": "no-store" },
     });

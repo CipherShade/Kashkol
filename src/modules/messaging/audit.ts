@@ -5,5 +5,7 @@ export const messagingAuditActions = {
   notificationRetried: "messaging.notification.retried",
   notificationPrepared: "messaging.notification.prepared",
   guardianCreated: "messaging.guardian.created",
+  weeklyReportOptionsUpdated: "messaging.weekly_report_options_updated",
+  weeklyReportStudentUpdated: "messaging.weekly_report_student_updated",
   settingsUpdated: "integrations.settings_updated",
 } as const;

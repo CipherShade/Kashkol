@@ -69,15 +69,12 @@ function formatScoreNumber(value: number): string {
 /**
  * Render the Arabic weekly parent report WhatsApp message.
  *
- * When a report is force-sent before all sections are completed, any missing
- * section renders as `لا يوجد`.
+ * Behavior & participation is optional: when the teacher did not write a
+ * behavior summary for a student the line is omitted entirely. When a report
+ * is force-sent before other required sections are completed, those sections
+ * render as `لا يوجد`.
  */
 export function formatWeeklyParentReport(input: WeeklyParentReportTemplateInput): string {
-  const behaviorText =
-    input.behaviorSummary && input.behaviorSummary.trim().length > 0
-      ? input.behaviorSummary.trim()
-      : "لا يوجد";
-
   const blocks: string[] = [
     `📊 *تقرير المتابعة الأسبوعي لبطلنا: ${input.studentName}*`,
     `📅 *الأسبوع:* ${input.weekLabel} | *التاريخ:* ${input.dateFormatted}`,
@@ -89,7 +86,9 @@ export function formatWeeklyParentReport(input: WeeklyParentReportTemplateInput)
     blocks.push(homeworkLine);
   }
 
-  blocks.push(`💡 السلوك والمشاركة: ${behaviorText}`);
+  if (input.behaviorSummary && input.behaviorSummary.trim().length > 0) {
+    blocks.push(`💡 السلوك والمشاركة: ${input.behaviorSummary.trim()}`);
+  }
 
   if (
     input.examTotalScore !== null &&

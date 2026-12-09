@@ -425,7 +425,16 @@ export async function closeSessionAttendance(scope: Scope, input: CloseSessionIn
   const updated = await withScope(scope, async (tx) => {
     const s = await tx.teachingSession.update({
       where: { id: input.sessionId, workspaceId: scope.workspaceId },
-      data: { status: "completed", completedAt: new Date() },
+      data: {
+        status: "completed",
+        completedAt: new Date(),
+        ...(input.weeklyReportHasHomework !== undefined
+          ? { weeklyReportHasHomework: input.weeklyReportHasHomework }
+          : {}),
+        ...(input.weeklyReportHasExam !== undefined
+          ? { weeklyReportHasExam: input.weeklyReportHasExam }
+          : {}),
+      },
     });
 
     await writeAuditEvent(tx, {
@@ -436,7 +445,16 @@ export async function closeSessionAttendance(scope: Scope, input: CloseSessionIn
       entityType: "teaching_session",
       entityId: input.sessionId,
       action: attendanceAuditActions.attendanceClosed,
-      diff: { unrecordedCount: unrecorded.length, confirmedIncomplete: input.confirmIncomplete },
+      diff: {
+        unrecordedCount: unrecorded.length,
+        confirmedIncomplete: input.confirmIncomplete,
+        ...(input.weeklyReportHasHomework !== undefined
+          ? { weeklyReportHasHomework: input.weeklyReportHasHomework }
+          : {}),
+        ...(input.weeklyReportHasExam !== undefined
+          ? { weeklyReportHasExam: input.weeklyReportHasExam }
+          : {}),
+      },
       requestId: ctx.requestId,
       ipHash: ctx.ipHash,
     });

@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
 
-type MissingField = "attendance" | "homework" | "behavior" | "exam";
+type MissingField = "attendance" | "homework" | "exam";
 
 type WeeklyReportItem = {
   reportId: string;
@@ -19,9 +19,11 @@ type WeeklyReportItem = {
   status: string;
   attendanceStatus: string | null;
   homeworkStatus: string | null;
+  homeworkRequired?: boolean;
   behaviorSummary: string | null;
   examTotalScore: number | null;
   examTotalMaxScore: number | null;
+  examRequired?: boolean;
   teacherNotes: string | null;
   missingFields: MissingField[];
   sentAt: string | null;
@@ -32,10 +34,16 @@ type WeeklyReportsResponse = {
     items?: WeeklyReportItem[];
     queuedCount?: number;
     incompleteCount?: number;
+    weeklyReportHasHomework?: boolean | null;
+    weeklyReportHasExam?: boolean | null;
   };
   items?: WeeklyReportItem[];
   queuedCount?: number;
   incompleteCount?: number;
+  weeklyReportHasHomework?: boolean | null;
+  weeklyReportHasExam?: boolean | null;
+  homeworkRequired?: boolean;
+  examRequired?: boolean;
 };
 
 export function WeeklyReportsPanel({
@@ -51,6 +59,11 @@ export function WeeklyReportsPanel({
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [sendingAll, setSendingAll] = useState(false);
+  const [sessionFlags, setSessionFlags] = useState<{
+    hasHomework: boolean | null;
+    hasExam: boolean | null;
+  }>({ hasHomework: null, hasExam: null });
+  const [savingOptions, setSavingOptions] = useState(false);
   const [drafts, setDrafts] = useState<
     Record<string, { behaviorSummary: string; teacherNotes: string }>
   >({});
@@ -58,17 +71,22 @@ export function WeeklyReportsPanel({
   const applyResponse = useCallback((json: WeeklyReportsResponse) => {
     const list = json.items ?? json.data?.items ?? [];
     setItems(list);
-    setDrafts((prev) => {
-      const next = { ...prev };
-      for (const item of list) {
-        if (!next[item.studentId]) {
-          next[item.studentId] = {
+    // Always re-seed drafts from the server values so a corrected behavior /
+    // note (saved earlier, or by another admin) is what the teacher edits.
+    setDrafts(
+      Object.fromEntries(
+        list.map((item) => [
+          item.studentId,
+          {
             behaviorSummary: item.behaviorSummary ?? "",
             teacherNotes: item.teacherNotes ?? "",
-          };
-        }
-      }
-      return next;
+          },
+        ]),
+      ),
+    );
+    setSessionFlags({
+      hasHomework: json.weeklyReportHasHomework ?? json.data?.weeklyReportHasHomework ?? null,
+      hasExam: json.weeklyReportHasExam ?? json.data?.weeklyReportHasExam ?? null,
     });
   }, []);
 
@@ -107,11 +125,9 @@ export function WeeklyReportsPanel({
   }, [applyResponse, sessionId, refreshTrigger]);
 
   async function saveStudent(studentId: string, sendNow: boolean) {
-    const draft = drafts[studentId];
-    if (!draft?.behaviorSummary.trim()) {
-      push({ title: t("behaviorRequired") });
-      return;
-    }
+    // Behavior is optional: an empty field saves as null and the report
+    // sends without a behavior line.
+    const draft = drafts[studentId] ?? { behaviorSummary: "", teacherNotes: "" };
     setSavingId(studentId);
     try {
       const res = await fetch("/api/messaging/weekly-reports", {
@@ -120,7 +136,7 @@ export function WeeklyReportsPanel({
         body: JSON.stringify({
           sessionId,
           studentId,
-          behaviorSummary: draft.behaviorSummary.trim(),
+          behaviorSummary: draft.behaviorSummary.trim() || null,
           teacherNotes: draft.teacherNotes.trim() || null,
           sendNow,
         }),
@@ -131,6 +147,26 @@ export function WeeklyReportsPanel({
       }
     } finally {
       setSavingId(null);
+    }
+  }
+
+  async function updateSessionOption(patch: {
+    weeklyReportHasHomework?: boolean;
+    weeklyReportHasExam?: boolean;
+  }) {
+    setSavingOptions(true);
+    try {
+      const res = await fetch("/api/messaging/weekly-reports", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, ...patch }),
+      });
+      if (res.ok) {
+        push({ title: t("reportOptionsSaved") });
+        applyResponse((await res.json()) as WeeklyReportsResponse);
+      }
+    } finally {
+      setSavingOptions(false);
     }
   }
 
@@ -156,6 +192,12 @@ export function WeeklyReportsPanel({
   const readyUnsentCount = items.filter(
     (item) => item.status !== "sent" && item.missingFields.length === 0,
   ).length;
+
+  // Effective (resolved) session choices: explicit flag if set, otherwise
+  // the server-side heuristic reflected in each item's required flags.
+  const effectiveHasHomework =
+    sessionFlags.hasHomework ?? items[0]?.homeworkRequired ?? false;
+  const effectiveHasExam = sessionFlags.hasExam ?? items[0]?.examRequired ?? false;
 
   return (
     <Card>
@@ -195,6 +237,50 @@ export function WeeklyReportsPanel({
           <p className="text-sm text-muted py-4 text-center">{t("empty")}</p>
         ) : (
           <div className="space-y-3">
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-xs font-medium">{t("reportOptionsTitle")}</p>
+              {(
+                [
+                  {
+                    label: t("sessionHasHomework"),
+                    value: effectiveHasHomework,
+                    setValue: (value: boolean) =>
+                      updateSessionOption({ weeklyReportHasHomework: value }),
+                  },
+                  {
+                    label: t("sessionHasExam"),
+                    value: effectiveHasExam,
+                    setValue: (value: boolean) => updateSessionOption({ weeklyReportHasExam: value }),
+                  },
+                ]
+              ).map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-2">
+                  <span className="text-sm">{row.label}</span>
+                  <span className="flex gap-1.5" role="group" aria-label={row.label}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={row.value ? "primary" : "outline"}
+                      aria-pressed={row.value}
+                      disabled={savingOptions}
+                      onClick={() => void row.setValue(true)}
+                    >
+                      {t("optionYes")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={!row.value ? "primary" : "outline"}
+                      aria-pressed={!row.value}
+                      disabled={savingOptions}
+                      onClick={() => void row.setValue(false)}
+                    >
+                      {t("optionNo")}
+                    </Button>
+                  </span>
+                </div>
+              ))}
+            </div>
             {items.map((item) => {
               const draft = drafts[item.studentId] ?? {
                 behaviorSummary: item.behaviorSummary ?? "",
@@ -225,6 +311,13 @@ export function WeeklyReportsPanel({
                     </div>
                     <span className="text-xs text-muted">{item.weekLabel}</span>
                   </div>
+
+                  {isSent && item.behaviorSummary && (
+                    <p className="text-xs text-muted">
+                      <span className="font-medium">{t("behaviorLabel")}:</span>{" "}
+                      {item.behaviorSummary}
+                    </p>
+                  )}
 
                   {!isSent && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -259,6 +352,7 @@ export function WeeklyReportsPanel({
                           }
                           className="w-full rounded-md border border-[var(--border)] bg-background px-2.5 py-1.5 text-sm"
                         />
+                        <p className="text-[11px] text-muted">{t("behaviorOptionalHint")}</p>
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-medium">{t("notesLabel")}</label>

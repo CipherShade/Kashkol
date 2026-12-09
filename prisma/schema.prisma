@@ -1319,6 +1319,8 @@ model TeachingSession {
   startedAt    DateTime?     @map("started_at") @db.Timestamptz(6)
   completedAt  DateTime?     @map("completed_at") @db.Timestamptz(6)
   pricePerStudentMinor Int?  @map("price_per_student_minor")
+  weeklyReportHasHomework Boolean? @map("weekly_report_has_homework")
+  weeklyReportHasExam    Boolean? @map("weekly_report_has_exam")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 

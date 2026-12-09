@@ -52,7 +52,7 @@ describe("formatWeeklyParentReport", () => {
     expect(message).toContain("📌 ملاحظات المدرس: يرجى مراجعة الدرس الثالث");
   });
 
-  it("renders (لا يوجد) for missing sections when force-sent", () => {
+  it("renders (لا يوجد) for missing required sections when force-sent, and omits optional behavior", () => {
     const message = formatWeeklyParentReport({
       studentName: "سارة محمود",
       weekLabel: "الأسبوع 8",
@@ -66,8 +66,23 @@ describe("formatWeeklyParentReport", () => {
 
     expect(message).toContain("✅ الحضور: لا يوجد");
     expect(message).toContain("📝 الواجب: لا يوجد");
-    expect(message).toContain("💡 السلوك والمشاركة: لا يوجد");
+    // Behavior is optional: no line at all when the teacher wrote none.
+    expect(message).not.toContain("السلوك والمشاركة");
     expect(message).toContain("🎯 نتيجة الاختبار: لا يوجد");
+  });
+
+  it("omits the behavior line for blank behavior text", () => {
+    const message = formatWeeklyParentReport({
+      studentName: "عمر خالد",
+      weekLabel: "الأسبوع 3",
+      dateFormatted: "8/12/2026",
+      attendanceStatus: "present",
+      behaviorSummary: "   ",
+      teacherName: "أحمد علي",
+    });
+
+    expect(message).not.toContain("السلوك والمشاركة");
+    expect(message).toContain("✅ الحضور: حاضر");
   });
 
   it("detects Friday in Africa/Cairo timezone", () => {

@@ -342,6 +342,10 @@ export async function completeSessionTx(
   tx: Prisma.TransactionClient,
   scope: Scope,
   sessionId: string,
+  options?: {
+    weeklyReportHasHomework?: boolean;
+    weeklyReportHasExam?: boolean;
+  },
 ) {
   const session = await tx.teachingSession.findFirst({
     where: { id: sessionId, workspaceId: scope.workspaceId },
@@ -357,6 +361,12 @@ export async function completeSessionTx(
     data: {
       status: "completed",
       completedAt: new Date(),
+      ...(options?.weeklyReportHasHomework !== undefined
+        ? { weeklyReportHasHomework: options.weeklyReportHasHomework }
+        : {}),
+      ...(options?.weeklyReportHasExam !== undefined
+        ? { weeklyReportHasExam: options.weeklyReportHasExam }
+        : {}),
     },
   });
 }

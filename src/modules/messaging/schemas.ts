@@ -118,15 +118,33 @@ export const WeeklyReportQuerySchema = z.object({
   sessionId: z.string().uuid().optional(),
 });
 
-export const UpdateWeeklyReportSchema = z.object({
-  sessionId: z.string().uuid(),
-  studentId: z.string().uuid(),
-  weekLabel: z.string().trim().min(1).max(60).optional(),
-  behaviorSummary: z.string().trim().max(500).nullable().optional(),
-  teacherNotes: z.string().trim().max(1000).nullable().optional(),
-  sendNow: z.boolean().optional(),
-  forceSend: z.boolean().optional(),
-});
+export const UpdateWeeklyReportSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    // Present for a per-student update (behavior / teacher notes). Absent when
+    // the caller only sets the session-level report options below.
+    studentId: z.string().uuid().optional(),
+    weekLabel: z.string().trim().min(1).max(60).optional(),
+    behaviorSummary: z.string().trim().max(500).nullable().optional(),
+    teacherNotes: z.string().trim().max(1000).nullable().optional(),
+    sendNow: z.boolean().optional(),
+    forceSend: z.boolean().optional(),
+    // Session-level teacher choices for this report: whether the session had
+    // homework / an exam. Set when attendance is closed; editable afterwards
+    // from the WhatsApp Reports section.
+    weeklyReportHasHomework: z.boolean().optional(),
+    weeklyReportHasExam: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.studentId !== undefined ||
+      value.weeklyReportHasHomework !== undefined ||
+      value.weeklyReportHasExam !== undefined,
+    {
+      message: "studentIdOrReportOptionsRequired",
+      path: ["studentId"],
+    },
+  );
 
 export const SendSessionWeeklyReportsSchema = z.object({
   sessionId: z.string().uuid(),

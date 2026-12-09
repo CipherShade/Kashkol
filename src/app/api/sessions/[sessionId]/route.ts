@@ -101,7 +101,11 @@ export async function PATCH(
     }
 
     if (body.action === "complete") {
-      const parsed = completeSessionSchema.safeParse({ id: sessionId });
+      const parsed = completeSessionSchema.safeParse({
+        id: sessionId,
+        weeklyReportHasHomework: body.weeklyReportHasHomework,
+        weeklyReportHasExam: body.weeklyReportHasExam,
+      });
       if (!parsed.success) {
         return NextResponse.json(
           {

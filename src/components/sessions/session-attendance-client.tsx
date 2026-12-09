@@ -33,6 +33,8 @@ export type AttendanceSession = {
   isOneOff?: boolean;
   seriesId?: string | null;
   pricePerStudentMinor?: number | null;
+  weeklyReportHasHomework?: boolean | null;
+  weeklyReportHasExam?: boolean | null;
 };
 
 export type AttendanceMarkValue = "present" | "absent" | "late" | "excused";
@@ -67,6 +69,8 @@ type RosterResponse = {
     endsAt: string | null;
     room: string | null;
     location: string | null;
+    weeklyReportHasHomework?: boolean | null;
+    weeklyReportHasExam?: boolean | null;
   };
   roster: AttendanceRosterStudent[];
   homework: SessionHomework | null;
@@ -118,6 +122,10 @@ export function SessionAttendanceClient({
   const [roster, setRoster] = useState<AttendanceRosterStudent[]>(initialRoster);
   const [busy, setBusy] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // Teacher's explicit choices at close time: did this session have
+  // homework / an exam? Seeded when the close dialog opens.
+  const [closeHasHomework, setCloseHasHomework] = useState(false);
+  const [closeHasExam, setCloseHasExam] = useState(false);
   const [correction, setCorrection] = useState<{
     student: AttendanceRosterStudent;
     mark: AttendanceMarkValue;
@@ -200,7 +208,13 @@ export function SessionAttendanceClient({
     }
     const data = (await res.json()) as RosterResponse;
     setRoster(data.roster);
-    setSession((prev) => ({ ...prev, status: data.session.status as AttendanceSession["status"] }));
+    setSession((prev) => ({
+      ...prev,
+      status: data.session.status as AttendanceSession["status"],
+      weeklyReportHasHomework:
+        data.session.weeklyReportHasHomework ?? prev.weeklyReportHasHomework ?? null,
+      weeklyReportHasExam: data.session.weeklyReportHasExam ?? prev.weeklyReportHasExam ?? null,
+    }));
     setHomeworkState(
       Object.fromEntries(data.roster.map((r) => [r.studentId, r.homeworkStatus ?? null])),
     );
@@ -522,11 +536,24 @@ export function SessionAttendanceClient({
     }
   }, [session.id, push, tSessions, tRoot, refresh]);
 
+  const openCloseDialog = useCallback(() => {
+    // Default homework from the session's homework context when the teacher
+    // has not already decided; exam defaults to "no" until marked.
+    setCloseHasHomework(session.weeklyReportHasHomework ?? homework !== null);
+    setCloseHasExam(session.weeklyReportHasExam ?? false);
+    setConfirmClose(true);
+  }, [homework, session.weeklyReportHasExam, session.weeklyReportHasHomework]);
+
   const closeSession = useCallback(
     async (confirmIncomplete: boolean) => {
       setBusy(true);
       try {
-        const { ok, data } = await post({ action: "close", confirmIncomplete });
+        const { ok, data } = await post({
+          action: "close",
+          confirmIncomplete,
+          weeklyReportHasHomework: closeHasHomework,
+          weeklyReportHasExam: closeHasExam,
+        });
         if (ok) {
           push({ title: t("sessionClosed") });
           await refresh();
@@ -542,7 +569,7 @@ export function SessionAttendanceClient({
         setBusy(false);
       }
     },
-    [post, push, t, refresh, isOpen],
+    [post, push, t, refresh, isOpen, closeHasHomework, closeHasExam],
   );
 
   const reportText = useMemo(() => {
@@ -632,7 +659,7 @@ export function SessionAttendanceClient({
                   </Button>
                 )}
                 {isOpen && (
-                  <Button size="sm" onClick={() => setConfirmClose(true)} disabled={busy}>
+                  <Button size="sm" onClick={openCloseDialog} disabled={busy}>
                     {t("closeSession")}
                   </Button>
                 )}
@@ -900,6 +927,46 @@ export function SessionAttendanceClient({
           ) : (
             <Alert tone="info">{t("closeConfirmBody")}</Alert>
           )}
+          <div className="space-y-2 rounded-lg border p-3">
+            <p className="text-sm font-medium">{t("closeReportOptionsTitle")}</p>
+            <p className="text-xs text-muted-foreground">{t("closeReportOptionsHint")}</p>
+            {(
+              [
+                {
+                  label: t("closeHasHomework"),
+                  value: closeHasHomework,
+                  onChange: setCloseHasHomework,
+                },
+                { label: t("closeHasExam"), value: closeHasExam, onChange: setCloseHasExam },
+              ] as const
+            ).map((row) => (
+              <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm">{row.label}</span>
+                <span className="flex gap-1.5" role="group" aria-label={row.label}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={row.value ? "primary" : "outline"}
+                    aria-pressed={row.value}
+                    disabled={busy}
+                    onClick={() => row.onChange(true)}
+                  >
+                    {t("closeOptionYes")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={!row.value ? "primary" : "outline"}
+                    aria-pressed={!row.value}
+                    disabled={busy}
+                    onClick={() => row.onChange(false)}
+                  >
+                    {t("closeOptionNo")}
+                  </Button>
+                </span>
+              </div>
+            ))}
+          </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setConfirmClose(false)}>
               {t("closeKeepOpen")}

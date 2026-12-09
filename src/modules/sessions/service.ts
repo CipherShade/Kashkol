@@ -349,7 +349,10 @@ export async function completeSession(
   if (existing.status !== "started" && existing.status !== "scheduled") throw new AppError("CONFLICT");
 
   return withScope(scope, async (tx) => {
-    const session = await completeSessionTx(tx, scope, input.id);
+    const session = await completeSessionTx(tx, scope, input.id, {
+      weeklyReportHasHomework: input.weeklyReportHasHomework,
+      weeklyReportHasExam: input.weeklyReportHasExam,
+    });
 
     await writeAuditEvent(tx, {
       workspaceId: scope.workspaceId,
@@ -362,6 +365,12 @@ export async function completeSession(
       diff: {
         from: existing.status,
         to: "completed",
+        ...(input.weeklyReportHasHomework !== undefined
+          ? { weeklyReportHasHomework: input.weeklyReportHasHomework }
+          : {}),
+        ...(input.weeklyReportHasExam !== undefined
+          ? { weeklyReportHasExam: input.weeklyReportHasExam }
+          : {}),
       },
       requestId: ctx.requestId,
       ipHash: ctx.ipHash,

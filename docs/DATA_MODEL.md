@@ -375,6 +375,8 @@ append-only for the application role, and are excluded from audit diffs and port
 | `notes` | text nullable | |
 | `cancelled_at` | timestamptz nullable | |
 | `cancelled_by` | uuid nullable | |
+| `weekly_report_has_homework` | boolean nullable | Teacher's choice at attendance close: this session had homework for its WhatsApp weekly parent report; `null` = not decided, heuristic fallback applies |
+| `weekly_report_has_exam` | boolean nullable | Teacher's choice at attendance close: this session had an exam for its WhatsApp weekly parent report; `null` = not decided, heuristic fallback applies |
 
 A session is one of three modes (`ADR-0029`):
 
@@ -1209,6 +1211,7 @@ consolidated form rather than one directory per row above:
 | `20261128040000_billing_second_audit_followup` | Adds the append-only `billing_config_idempotency` table with a unique config index and application-role grants (`ADR-0049`) |
 | `20261128050000_user_phone_required_teacher_phone` | Adds the app-owned, global `user_phone` table with an E.164 check, a deliberately non-unique phone index, a cascade FK to `user`, and application-role grants; no workspace id and no RLS (`ADR-0052`) |
 | `20261128060000_online_exam_public_share_token` | Adds `online_exam.share_token_hash` (unique where not null) and `share_token_created_at`, the `current_public_exam_share_token_hash()` helper, and SELECT-only public policies on `online_exam` and `online_exam_question` keyed by `app.public_exam_share_token_hash` (`F-P3-01`) |
+| `20261209120000_session_weekly_report_options` | Adds nullable `weekly_report_has_homework` and `weekly_report_has_exam` to `teaching_session`: the teacher's per-session choices for the WhatsApp weekly parent report (whether the session had homework / an exam), set at attendance close and editable afterwards; `null` keeps the previous date-window heuristic for pre-existing sessions |
 
 The current local development database tracks all migrations above. `student` and
 `subject`/`group` carry the derived search columns described in §8.

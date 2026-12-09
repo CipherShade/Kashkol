@@ -71,6 +71,11 @@ export type BulkCorrectAttendanceSchemaInput = z.infer<typeof bulkCorrectAttenda
 export const closeSessionSchema = z.object({
   sessionId: z.string().uuid({ message: "invalidSessionId" }),
   confirmIncomplete: z.boolean().optional().default(false),
+  // Teacher's explicit choices for this session's WhatsApp weekly report:
+  // whether the session had homework / an exam. Optional for API callers
+  // that close without declaring them (previous heuristic then applies).
+  weeklyReportHasHomework: z.boolean().optional(),
+  weeklyReportHasExam: z.boolean().optional(),
 });
 
 export type CloseSessionInput = z.infer<typeof closeSessionSchema>;

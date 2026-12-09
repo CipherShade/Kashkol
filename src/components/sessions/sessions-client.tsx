@@ -13,6 +13,7 @@ import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import {
   cancelSessionAction,
+  completeSessionAction,
   createOneOffSessionAction,
   rescheduleSessionAction,
   startSessionAction,
@@ -40,6 +41,8 @@ export type SessionItem = {
   notes?: string | null;
   pricePerStudentMinor?: number | null;
   seriesId?: string | null;
+  weeklyReportHasHomework?: boolean | null;
+  weeklyReportHasExam?: boolean | null;
 };
 
 type ViewMode = "week" | "agenda" | "month";
@@ -95,12 +98,17 @@ export function SessionsClient({
   const [createOpen, setCreateOpen] = useState(false);
   const [rescheduleStartsAt, setRescheduleStartsAt] = useState("");
   const [rescheduleEndsAt, setRescheduleEndsAt] = useState("");
+  // Teacher's explicit choices when completing from the list: did this
+  // session have homework / an exam for its WhatsApp weekly report?
+  const [completeHasHomework, setCompleteHasHomework] = useState(false);
+  const [completeHasExam, setCompleteHasExam] = useState(false);
 
   const [createState, createAction] = useActionState(createOneOffSessionAction, initialFormState);
   const [rescheduleState, rescheduleAction] = useActionState(rescheduleSessionAction, initialFormState);
   const [cancelState, cancelAction] = useActionState(cancelSessionAction, initialFormState);
   const [updateState, updateAction] = useActionState(updateSessionAction, initialFormState);
   const [startState, startSessionFormAction] = useActionState(startSessionAction, initialFormState);
+  const [completeState, completeAction] = useActionState(completeSessionAction, initialFormState);
 
   useEffect(() => {
     if (createState.status === "success") {
@@ -118,12 +126,17 @@ export function SessionsClient({
     if (startState.status === "success") {
       push({ title: startState.noticeKey ? tRoot(startState.noticeKey) : t("sessionStarted") });
     }
-  }, [createState, rescheduleState, cancelState, updateState, startState, t, tRoot, push]);
+    if (completeState.status === "success") {
+      push({ title: completeState.noticeKey ? tRoot(completeState.noticeKey) : t("sessionCompleted") });
+    }
+  }, [createState, rescheduleState, cancelState, updateState, startState, completeState, t, tRoot, push]);
 
   const selectSession = (session: SessionItem) => {
     setSelectedSession(session);
     setRescheduleStartsAt(toDateTimeLocalValue(session.startsAt));
     setRescheduleEndsAt(toDateTimeLocalValue(session.endsAt));
+    setCompleteHasHomework(session.weeklyReportHasHomework ?? false);
+    setCompleteHasExam(session.weeklyReportHasExam ?? false);
   };
 
   const weekStart = useMemo(() => startOfWeekSaturday(currentDate), [currentDate]);
@@ -368,6 +381,50 @@ export function SessionsClient({
                 </Link>
               )}
             </div>
+
+            {(selectedSession.status === "scheduled" || selectedSession.status === "started") && (
+              <form action={completeAction} className="space-y-2 rounded-lg border p-3">
+                <input type="hidden" name="id" value={selectedSession.id} />
+                <input type="hidden" name="weeklyReportHasHomework" value={String(completeHasHomework)} />
+                <input type="hidden" name="weeklyReportHasExam" value={String(completeHasExam)} />
+                <p className="text-sm font-medium">{t("completeReportOptionsTitle")}</p>
+                {(
+                  [
+                    {
+                      label: t("completeHasHomework"),
+                      value: completeHasHomework,
+                      onChange: setCompleteHasHomework,
+                    },
+                    { label: t("completeHasExam"), value: completeHasExam, onChange: setCompleteHasExam },
+                  ] as const
+                ).map((row) => (
+                  <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm">{row.label}</span>
+                    <span className="flex gap-1.5" role="group" aria-label={row.label}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={row.value ? "primary" : "outline"}
+                        aria-pressed={row.value}
+                        onClick={() => row.onChange(true)}
+                      >
+                        {t("completeOptionYes")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={!row.value ? "primary" : "outline"}
+                        aria-pressed={!row.value}
+                        onClick={() => row.onChange(false)}
+                      >
+                        {t("completeOptionNo")}
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+                <SubmitButton idleKey="Sessions.completeSession" />
+              </form>
+            )}
 
             <form action={updateAction} className="space-y-2">
               <input type="hidden" name="id" value={selectedSession.id} />

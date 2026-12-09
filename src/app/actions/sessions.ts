@@ -233,7 +233,21 @@ export async function completeSessionAction(
     const ctx = await actionRequestContext();
 
     const id = text(formData, "id");
-    await completeSession(scope, { id }, ctx);
+    const hasHomeworkField = formData.get("weeklyReportHasHomework");
+    const hasExamField = formData.get("weeklyReportHasExam");
+    await completeSession(
+      scope,
+      {
+        id,
+        ...(hasHomeworkField !== null && hasHomeworkField !== ""
+          ? { weeklyReportHasHomework: hasHomeworkField === "true" }
+          : {}),
+        ...(hasExamField !== null && hasExamField !== ""
+          ? { weeklyReportHasExam: hasExamField === "true" }
+          : {}),
+      },
+      ctx,
+    );
     revalidatePath("/[locale]/app/sessions");
     return noticeState("Sessions.sessionCompleted");
   } catch (error) {
