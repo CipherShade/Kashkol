@@ -78,6 +78,7 @@ describe("production app-path guard", () => {
       "/app/billing",
       "/app/files",
       "/app/reports",
+      "/app/reports/whatsapp",
       "/app/follow-ups",
       "/app/audit",
       "/app/team",

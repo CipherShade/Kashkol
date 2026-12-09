@@ -336,6 +336,8 @@ describe("billing schemas", () => {
       "billing_submission_approved",
       "billing_submission_rejected",
       "billing_submission_flagged",
+      "weekly_parent_report",
+      "weekly_report_incomplete",
       "general",
     ];
     expect([...NotificationTypeSchema.options].sort()).toEqual(databaseValues.sort());
