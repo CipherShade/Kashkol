@@ -12,6 +12,7 @@ describe("production app-path guard", () => {
   it("recognises a built path with or without a locale", () => {
     expect(isBuiltAppPath("/app")).toBe(true);
     expect(isBuiltAppPath("/ar/app")).toBe(true);
+    expect(isBuiltAppPath("/ar/app/help")).toBe(true);
     expect(isBuiltAppPath("/en/app/settings/")).toBe(true);
     expect(isBuiltAppPath("/ar/app/account?tab=1")).toBe(true);
     expect(isBuiltAppPath("/en/app/students")).toBe(true);
@@ -66,6 +67,7 @@ describe("production app-path guard", () => {
   it("lists every built route root", () => {
     expect(BUILT_APP_PATHS).toEqual([
       "/app",
+      "/app/help",
       "/app/settings",
       "/app/account",
       "/app/students",

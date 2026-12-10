@@ -8,6 +8,7 @@
  */
 export const BUILT_APP_PATHS = [
   "/app",
+  "/app/help",
   "/app/settings",
   "/app/account",
   "/app/students",
