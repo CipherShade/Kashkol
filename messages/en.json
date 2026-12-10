@@ -3697,55 +3697,9 @@
     }
   },
   "Help": {
-    "eyebrow": "Guide",
-    "title": "Kashkol User Guide",
-    "subtitle": "A simple reference for your daily teaching work.",
-    "overviewTitle": "1. Overview",
-    "overviewBody": "Kashkol is a place to keep your teaching in one place. Your students, your lessons, and your notes are here.",
-    "quickStartTitle": "2. Quick start",
-    "quickStartIntro": "Follow these steps in order:",
-    "referenceTitle": "3. Reference",
-    "tipTitle": "Note",
-    "tipBody": "You do not have to do everything at once. Start with your students, then add the rest.",
-    "cards": {
-      "what": {
-        "title": "What is Kashkol?",
-        "body": "Kashkol is a place to keep your teaching in one place. Your students, your lessons, and your notes are here."
-      },
-      "students": {
-        "title": "Students",
-        "body": "Add the kids you teach. You can find any student and open their page."
-      },
-      "groups": {
-        "title": "Groups",
-        "body": "A group is kids who learn together. Put each student in the right group."
-      },
-      "lessons": {
-        "title": "Lessons",
-        "body": "Write your lesson times. You can see what you have today and what is coming next."
-      },
-      "attendance": {
-        "title": "Attendance",
-        "body": "When the lesson starts, mark who came and who did not come."
-      },
-      "homework": {
-        "title": "Homework",
-        "body": "Write the homework. Later, mark who did it."
-      },
-      "grades": {
-        "title": "Marks and tests",
-        "body": "Write test marks. Kashkol keeps them for you."
-      },
-      "help": {
-        "title": "Need help?",
-        "body": "If you forget something, come back to this guide."
-      }
-    },
-    "steps": [
-      "Add your students.",
-      "Put them in groups.",
-      "Write your lesson times.",
-      "When the lesson starts, mark who came."
-    ]
+    "eyebrow": "Help",
+    "title": "Help Center",
+    "underDevelopmentTitle": "Under development",
+    "underDevelopmentBody": "This page is being prepared. Please check back later."
   }
 }
