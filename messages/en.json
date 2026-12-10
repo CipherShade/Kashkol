@@ -469,7 +469,11 @@
     "completePhoneTitle": "Add your phone number",
     "completePhoneSubtitle": "A phone number is required for every new teacher account. It is stored for contact only; no SMS is sent.",
     "completePhoneAction": "Save phone number",
-    "completePhoneSaved": "Your phone number was saved."
+    "completePhoneSaved": "Your phone number was saved.",
+    "demoAccount": "Try the demo account",
+    "useDemoAccount": "Log in to the demo account",
+    "demoEmail": "Email",
+    "demoPassword": "Password"
   },
   "auth": {
     "errors": {
@@ -1092,7 +1096,8 @@
       "payments": "Session receipts",
       "settings": "Settings",
       "performance": "Performance",
-      "platformBilling": "Billing"
+      "platformBilling": "Billing",
+      "help": "Help"
     }
   },
   "Language": {
@@ -3690,5 +3695,53 @@
         }
       }
     }
+  },
+  "Help": {
+    "eyebrow": "Help",
+    "title": "How to use Kashkol",
+    "subtitle": "A simple guide. Easy words. One step at a time.",
+    "cards": {
+      "what": {
+        "title": "What is Kashkol?",
+        "body": "Kashkol is a place to keep your teaching in one place. Your students, your lessons, and your notes are here."
+      },
+      "students": {
+        "title": "Your students",
+        "body": "Add the kids you teach. You can find any student and open their page."
+      },
+      "groups": {
+        "title": "Your groups",
+        "body": "A group is kids who learn together. Put each student in the right group."
+      },
+      "lessons": {
+        "title": "Your lessons",
+        "body": "Write your lesson times. You can see what you have today and what is coming next."
+      },
+      "attendance": {
+        "title": "Who came?",
+        "body": "When the lesson starts, mark who came and who did not come."
+      },
+      "homework": {
+        "title": "Homework",
+        "body": "Write the homework. Later, mark who did it."
+      },
+      "grades": {
+        "title": "Marks and tests",
+        "body": "Write test marks. Kashkol keeps them for you."
+      },
+      "help": {
+        "title": "Need help?",
+        "body": "Go one step at a time. If something is hard, ask a person you trust to help you."
+      }
+    },
+    "stepsTitle": "Start here",
+    "steps": [
+      "Add your students.",
+      "Put them in groups.",
+      "Write your lesson times.",
+      "When the lesson starts, mark who came."
+    ],
+    "tipTitle": "A small tip",
+    "tipBody": "You do not have to do everything at once. Start with your students, then add the rest."
   }
 }

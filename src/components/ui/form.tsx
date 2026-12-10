@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  forwardRef,
   useEffect,
   useId,
   useRef,
@@ -93,17 +94,20 @@ type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "className"> & {
   className?: string;
 };
 
-export function Field({
-  label,
-  name,
-  hint,
-  errors,
-  className,
-  id,
-  type = "text",
-  required,
-  ...rest
-}: FieldProps) {
+export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
+  {
+    label,
+    name,
+    hint,
+    errors,
+    className,
+    id,
+    type = "text",
+    required,
+    ...rest
+  },
+  ref,
+) {
   const generatedId = useId();
   const fieldId = id ?? name ?? generatedId;
   const described = describedBy(fieldId, hint, errors);
@@ -118,6 +122,7 @@ export function Field({
         ) : null}
       </label>
       <input
+        ref={ref}
         id={fieldId}
         name={name}
         type={type}
@@ -138,7 +143,7 @@ export function Field({
       </span>
     </div>
   );
-}
+});
 
 type TextareaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className"> & {
   label: string;

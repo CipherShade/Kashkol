@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { SignInForm } from "@/components/auth/forms";
 import { socialProviderConfig } from "@/lib/auth/auth-options";
-import { getServerEnv } from "@/lib/config/env";
+import { getServerEnv, isProduction } from "@/lib/config/env";
 import { routing } from "@/i18n/routing";
 import { AppError } from "@/lib/http/errors";
 import { getStaffGate } from "@/modules/identity/session";
@@ -24,6 +24,9 @@ export default async function SignInPage({ params, searchParams }: PageProps) {
     google: socialProviderConfig(env).google.enabled,
     facebook: socialProviderConfig(env).facebook.enabled,
   };
+  const demo = isProduction(env)
+    ? null
+    : { email: "demo.owner@kashkol.local", password: "KashkolDev!2026" };
 
   let portalOnly = false;
   try {
@@ -74,7 +77,7 @@ export default async function SignInPage({ params, searchParams }: PageProps) {
           {notice}
         </p>
       ) : null}
-      <SignInForm locale={locale} providers={providers} />
+      <SignInForm locale={locale} providers={providers} demo={demo} />
       <p className="auth-centered-trust">
         <Icon name="shield" size={16} />
         <span>{t("secureWorkspace")}</span>

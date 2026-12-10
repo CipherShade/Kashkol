@@ -57,6 +57,14 @@ export const NAV_GROUPS: NavGroup[] = [
         status: "available",
         milestone: "M0",
       },
+      {
+        key: "help",
+        href: "/app/help",
+        labelKey: "items.help",
+        icon: "info",
+        status: "available",
+        milestone: "M0",
+      },
     ],
   },
   {

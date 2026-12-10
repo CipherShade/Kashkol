@@ -51,6 +51,7 @@ describe("application navigation", () => {
     const groups = visibleNavGroups(ownerScope(), { includePlanned: false, label });
     expect(hrefs(groups)).toEqual([
       "/app",
+      "/app/help",
       "/app/students",
       "/app/groups",
       "/app/sessions",
@@ -105,6 +106,7 @@ describe("application navigation", () => {
     });
     expect(hrefs(groups)).toEqual([
       "/app",
+      "/app/help",
       "/app/students",
       "/app/reports",
       "/app/follow-ups",
@@ -133,6 +135,10 @@ describe("application navigation", () => {
     for (const href of allNavigationHrefs()) {
       if (href === "/app") {
         expect(fs.existsSync(path.join(appRoot, "page.tsx"))).toBe(true);
+        continue;
+      }
+      if (href === "/app/help") {
+        expect(fs.existsSync(path.join(appRoot, "help", "page.tsx"))).toBe(true);
         continue;
       }
       if (href === "/app/settings") {

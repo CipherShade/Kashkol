@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import {
@@ -80,12 +80,22 @@ export function SocialSignInButtons({
 export function SignInForm({
   locale,
   providers,
+  demo,
 }: {
   locale: string;
   providers: EnabledSocialProviders;
+  demo?: { email: string; password: string } | null;
 }) {
   const t = useTranslations();
   const [state, action] = useActionState(signInAction, initialFormState);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  function fillDemo() {
+    if (!demo) return;
+    if (emailRef.current) emailRef.current.value = demo.email;
+    if (passwordRef.current) passwordRef.current.value = demo.password;
+  }
 
   // The social block is a sibling of the credential form, never a child: a
   // `<form>` inside a `<form>` is invalid HTML, and the browser parser discards
@@ -104,6 +114,7 @@ export function SignInForm({
           dir="ltr"
           required
           errors={state.fieldErrors?.email}
+          ref={emailRef}
         />
         <Field
           label={t("Auth.password")}
@@ -112,6 +123,7 @@ export function SignInForm({
           autoComplete="current-password"
           required
           errors={state.fieldErrors?.password}
+          ref={passwordRef}
         />
         <FormMessage state={state} />
         <SubmitButton idleKey="Auth.signInAction" />
@@ -129,6 +141,18 @@ export function SignInForm({
             </Link>
           </span>
         </div>
+        {demo ? (
+          <div className="mt-3 text-center text-sm text-[var(--color-text-muted)]">
+            <button type="button" className="ui-link underline underline-offset-4" onClick={fillDemo}>
+              {t("Auth.useDemoAccount")}
+            </button>
+            <p className="mt-2 text-xs" dir="ltr">
+              <span className="font-medium">{t("Auth.demoEmail")}:</span> {demo.email}
+              <span className="mx-2" aria-hidden="true">·</span>
+              <span className="font-medium">{t("Auth.demoPassword")}:</span> {demo.password}
+            </p>
+          </div>
+        ) : null}
       </div>
     </>
   );
