@@ -338,9 +338,78 @@ export function AssessmentsClient({
     }
   }
 
+  function mapOnlineExam(
+    exam: {
+      id: string;
+      groupId: string;
+      groupName: string;
+      assessmentId: string | null;
+      title: string;
+      description: string | null;
+      instructions: string | null;
+      assignmentScope?: "group" | "selected_students";
+      assignScope?: "group" | "students";
+      status: "draft" | "published" | "closed" | "archived";
+      resultVisibility: "after_manual_publish" | "immediate_after_submit" | "after_window_close";
+      availableFrom: string;
+      availableUntil: string;
+      durationMinutes: number | null;
+      maxAttempts: number;
+      maxScore: number;
+      questionCount: number;
+      shareToken?: string | null;
+      shareUrl?: string | null;
+      resultsPublishedAt?: string | null;
+      publishedAt?: string | null;
+      createdAt?: string;
+      summary?: { totalAttempts: number; submittedCount: number; gradedCount: number };
+      attemptsSummary?: { totalAttempts: number; submittedCount: number; gradedCount: number };
+      assignedStudents?: Array<{ id: string; name?: string; firstName?: string; lastName?: string }>;
+    },
+  ): OnlineExamSummaryItem {
+    return {
+      id: exam.id,
+      groupId: exam.groupId,
+      groupName: exam.groupName,
+      assessmentId: exam.assessmentId,
+      title: exam.title,
+      description: exam.description,
+      instructions: exam.instructions,
+      assignScope:
+        exam.assignScope ?? (exam.assignmentScope === "selected_students" ? "students" : "group"),
+      status: exam.status,
+      resultVisibility: exam.resultVisibility,
+      availableFrom: exam.availableFrom,
+      availableUntil: exam.availableUntil,
+      durationMinutes: exam.durationMinutes,
+      maxAttempts: exam.maxAttempts,
+      maxScore: exam.maxScore,
+      questionCount: exam.questionCount,
+      shareToken: exam.shareToken ?? null,
+      shareUrl: exam.shareUrl ?? null,
+      attemptsSummary: {
+        totalAttempts: exam.attemptsSummary?.totalAttempts ?? exam.summary?.totalAttempts ?? 0,
+        submittedCount: exam.attemptsSummary?.submittedCount ?? exam.summary?.submittedCount ?? 0,
+        gradedCount: exam.attemptsSummary?.gradedCount ?? exam.summary?.gradedCount ?? 0,
+      },
+      assignedStudents: (exam.assignedStudents ?? []).map((s) => {
+        if (s.firstName !== undefined || s.lastName !== undefined) {
+          return { id: s.id, firstName: s.firstName ?? "", lastName: s.lastName ?? "" };
+        }
+        const [firstName = s.name ?? "", ...rest] = (s.name ?? "").split(" ");
+        return { id: s.id, firstName, lastName: rest.join(" ") };
+      }),
+      publishedAt: exam.publishedAt ?? null,
+      resultsPublishedAt: exam.resultsPublishedAt ?? null,
+      createdAt: exam.createdAt ?? exam.availableFrom,
+    };
+  }
+
   async function reloadOnlineExams() {
-    const updated = await requestJson<{ exams: OnlineExamSummaryItem[] }>("/api/exams");
-    setOnlineExams(updated.exams);
+    const updated = await requestJson<{ exams: Array<Parameters<typeof mapOnlineExam>[0]> }>(
+      "/api/exams",
+    );
+    setOnlineExams(updated.exams.map(mapOnlineExam));
     if (examDetail) {
       const refreshed = await requestJson<OnlineExamDetailPayload>(`/api/exams/${examDetail.id}`);
       setExamDetail(refreshed.exam);
@@ -416,11 +485,11 @@ export function AssessmentsClient({
         title: String(data.get("title") ?? "").trim(),
         description: String(data.get("description") ?? "").trim() || null,
         instructions: String(data.get("instructions") ?? "").trim() || null,
-        assignScope,
+        assignmentScope: assignScope === "students" ? "selected_students" : "group",
         studentIds: assignScope === "students" ? data.getAll("studentIds").map(String) : [],
         availableFrom: new Date(String(data.get("availableFrom"))).toISOString(),
         availableUntil: new Date(String(data.get("availableUntil"))).toISOString(),
-        durationMinutes: durationRaw ? Number(durationRaw) : null,
+        durationMinutes: durationRaw ? Number(durationRaw) : undefined,
         maxAttempts: Number(data.get("maxAttempts") ?? 1),
         resultVisibility: String(data.get("resultVisibility") ?? "after_manual_publish"),
         questions: formattedQuestions,
